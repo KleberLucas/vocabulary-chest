@@ -1,0 +1,70 @@
+BAÚ DE VOCABULÁRIO — V1
+=======================
+
+O QUE É
+Aplicativo local de estudo de inglês americano (adjetivos e advérbios) em
+HTML, CSS e JavaScript puros. Não requer instalação, conta ou internet.
+
+COMO ABRIR
+1. Extraia o ZIP em uma pasta, mantendo os arquivos juntos.
+2. Dê dois cliques no arquivo index.html e abra com Chrome, Edge ou Firefox.
+3. Como alternativa, baixe o arquivo BAU_VOCABULARIO_V1_UNICO.html: ele contém
+   HTML, CSS, JS e o banco de palavras em um único arquivo.
+
+O QUE HÁ NA V1
+- Mais de 2.300 palavras únicas em inglês com equivalentes em português.
+- Adjetivos e advérbios classificados como comuns, intermediários e avançados.
+- Por padrão, apenas as palavras do grupo comum estão ativadas.
+- Ativação individual na lista de vocabulário e ativação de grupos nas configurações.
+- Filtros por classe, faixa e ativação, mais pesquisa em inglês/português.
+- Seis atividades: digitar EN, digitar PT, múltipla escolha EN, múltipla escolha
+  PT, reconhecer adjetivo/advérbio e ordenar adjetivos (arrastar/tocar).
+- Modo misto, sessões de 10, 20, 30 ou sem limite de questões.
+- Flashcards com avaliação Difícil/Lembrei/Fácil e revisões espaçadas simples.
+- Filtros de flashcards para palavras ativas e revisões pendentes.
+- Pronúncia pelo sintetizador de voz disponível no navegador.
+- Painel com estatísticas, prática dos últimos sete dias e palavras com erros.
+- Tema escuro/claro, layout para desktop e celular.
+- Backup JSON para exportar/importar e controles de redefinição.
+
+COMO ESTUDAR
+1. Ative os grupos COMUNS de adjetivos/advérbios (já vêm ativos).
+2. Faça sessões de 10–20 perguntas, variando o tipo de exercício.
+3. Revise os flashcards pendentes diariamente.
+4. Quando estiver confortável, desative as palavras comuns e ative
+   INTERMEDIÁRIAS. Use palavras individuais para corrigir lacunas.
+5. Exportar um backup antes de apagar dados ou trocar de dispositivo.
+
+SALVAMENTO
+O progresso é guardado no armazenamento local do navegador (localStorage).
+Ele não é enviado para nenhum servidor. Navegação privativa, restrições de
+arquivos locais ou limpeza de dados podem apagar ou impedir a persistência.
+Por segurança, faça backups regularmente em Configurações -> Exportar.
+
+IMPORTANTE SOBRE LÍNGUA
+A frequência é estimada pedagogicamente, NÃO representa um corpus medido.
+As traduções são equivalentes usuais, não descrições de todos os contextos.
+Respostas em português aceitam sinônimos cadastrados, variações de maiúsculas,
+acentos e pontuação. Em PT->EN aceitam-se palavras equivalentes que compartilhem
+uma tradução no banco. Isso pode gerar diferentes respostas naturais conforme
+o contexto, e nem todos os sinônimos possíveis estão cadastrados.
+A ordem de adjetivos é uma convenção didática que permite exceções reais.
+Palavras que também podem ter outras funções gramaticais são excluídas do
+quiz binário quando detectadas como ambíguas.
+
+PERSONALIZAR O VOCABULÁRIO
+Abra vocabulario.js: cada linha segue o formato
+    word|tradução principal;sinônimo;outro sinônimo
+As entradas ficam nos grupos adjective/adverb e common/intermediate/rare.
+O sistema reconstrói o banco automaticamente e elimina duplicatas de escrita
+na mesma classe. Evite modificar IDs de palavras que já foram estudadas.
+
+ARQUIVOS DO PROJETO
+- index.html        interface principal
+- styles.css        estilos e design responsivo
+- app.js            lógica de quiz, filtros, progresso, flashcards, backups
+- vocabulario.js    lista extensível de vocabulário
+- LEIA-ME.txt       este manual
+
+VERSÃO
+Baú de Vocabulário V1 — arquivo estático, sem dependências externas.
