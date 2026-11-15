@@ -1,70 +1,79 @@
-BAÚ DE VOCABULÁRIO — V1
-=======================
+BAÚ DE VOCABULÁRIO — V2.0
+===========================
+Aplicativo independente em HTML + CSS + JavaScript puro.
+Funciona inteiramente offline; não precisa instalar nada ou usar servidor.
 
-O QUE É
-Aplicativo local de estudo de inglês americano (adjetivos e advérbios) em
-HTML, CSS e JavaScript puros. Não requer instalação, conta ou internet.
+COMEÇAR
+1. Extraia o ZIP para uma pasta do computador.
+2. Abra index.html com Chrome, Edge ou Firefox.
+3. No menu "Configurações", ative/desative classes, frequências ou assuntos.
+4. Em "Praticar", escolha a classe "Somente substantivos" e um ou vários assuntos.
+5. Em "Placar de palavras", acompanhe seus acertos, erros e domínio.
 
-COMO ABRIR
-1. Extraia o ZIP em uma pasta, mantendo os arquivos juntos.
-2. Dê dois cliques no arquivo index.html e abra com Chrome, Edge ou Firefox.
-3. Como alternativa, baixe o arquivo BAU_VOCABULARIO_V1_UNICO.html: ele contém
-   HTML, CSS, JS e o banco de palavras em um único arquivo.
+PARA QUEM PREFERE UM ARQUIVO SÓ
+Há uma edição separada chamada Bau_de_Vocabulario_V2_UNICO.html.
+Ela funciona sem os demais arquivos. Não extraia nada: basta abrir.
 
-O QUE HÁ NA V1
-- Mais de 2.300 palavras únicas em inglês com equivalentes em português.
-- Adjetivos e advérbios classificados como comuns, intermediários e avançados.
-- Por padrão, apenas as palavras do grupo comum estão ativadas.
-- Ativação individual na lista de vocabulário e ativação de grupos nas configurações.
-- Filtros por classe, faixa e ativação, mais pesquisa em inglês/português.
-- Seis atividades: digitar EN, digitar PT, múltipla escolha EN, múltipla escolha
-  PT, reconhecer adjetivo/advérbio e ordenar adjetivos (arrastar/tocar).
-- Modo misto, sessões de 10, 20, 30 ou sem limite de questões.
-- Flashcards com avaliação Difícil/Lembrei/Fácil e revisões espaçadas simples.
-- Filtros de flashcards para palavras ativas e revisões pendentes.
-- Pronúncia pelo sintetizador de voz disponível no navegador.
-- Painel com estatísticas, prática dos últimos sete dias e palavras com erros.
-- Tema escuro/claro, layout para desktop e celular.
-- Backup JSON para exportar/importar e controles de redefinição.
+BANCO DE PALAVRAS
+* 1.406 adjetivos, 902 advérbios (preservados da V1).
+* 4.137 substantivos distintos, organizados em 94 assuntos.
+* Total: 6.445 palavras distintas por classe gramatical.
+* Os substantivos podem estar em mais de um assunto; o placar não duplica.
+* As faixas comum/intermediária/avançada são estimativas pedagógicas,
+  NÃO uma medição estatística exata da frequência real de uso.
+* Algumas palavras têm vários sentidos. Os sinônimos cadastrados são aceitos,
+  mas não é possível validar automaticamente toda equivalência do idioma.
 
-COMO ESTUDAR
-1. Ative os grupos COMUNS de adjetivos/advérbios (já vêm ativos).
-2. Faça sessões de 10–20 perguntas, variando o tipo de exercício.
-3. Revise os flashcards pendentes diariamente.
-4. Quando estiver confortável, desative as palavras comuns e ative
-   INTERMEDIÁRIAS. Use palavras individuais para corrigir lacunas.
-5. Exportar um backup antes de apagar dados ou trocar de dispositivo.
+MODOS DE ESTUDO
+* Digitar a tradução para o inglês (PT → EN).
+* Digitar a tradução para o português (EN → PT), aceitando sinônimos cadastrados.
+* Múltipla escolha em ambas as direções.
+* Identificar adjetivo x advérbio (não aplicado aos substantivos).
+* Ordenar adjetivos (não aplicado aos substantivos).
+* Flashcards com revisões espaçadas.
 
-SALVAMENTO
-O progresso é guardado no armazenamento local do navegador (localStorage).
-Ele não é enviado para nenhum servidor. Navegação privativa, restrições de
-arquivos locais ou limpeza de dados podem apagar ou impedir a persistência.
-Por segurança, faça backups regularmente em Configurações -> Exportar.
+COMBINANDO ASSUNTOS
+* Abra "Praticar", escolha substantivos e expanda "Assuntos dos substantivos".
+* É possível marcar vários assuntos simultaneamente.
+* "Qualquer tema (OU)" inclui palavras presentes em pelo menos um tema.
+* "Todos os temas (E)" restringe às palavras que pertencem a cada um dos
+  temas marcados; pode resultar em zero palavras se não houver interseção.
+* Sem temas marcados, todos os substantivos ATIVOS entram no sorteio.
+* A mesma combinação de temas funciona na lista de vocabulário e flashcards.
+* Se um assunto tiver poucas palavras ativas, ative-o em Configurações.
 
-IMPORTANTE SOBRE LÍNGUA
-A frequência é estimada pedagogicamente, NÃO representa um corpus medido.
-As traduções são equivalentes usuais, não descrições de todos os contextos.
-Respostas em português aceitam sinônimos cadastrados, variações de maiúsculas,
-acentos e pontuação. Em PT->EN aceitam-se palavras equivalentes que compartilhem
-uma tradução no banco. Isso pode gerar diferentes respostas naturais conforme
-o contexto, e nem todos os sinônimos possíveis estão cadastrados.
-A ordem de adjetivos é uma convenção didática que permite exceções reais.
-Palavras que também podem ter outras funções gramaticais são excluídas do
-quiz binário quando detectadas como ambíguas.
+PLACAR / NÍVEIS DE DOMÍNIO
+* Acertos e erros por palavra são acumulados pelos quizzes.
+* Não estudada: 0 tentativas.
+* Em aprendizagem: teve tentativas, ainda abaixo dos outros limiares.
+* Quase dominada: pelo menos 6 acertos e 80% de precisão.
+* Dominada: pelo menos 12 acertos e 90% de precisão.
+* O histórico individual registra data/hora e tipo de exercício das tentativas
+  da V2 (até os 5.000 eventos individuais mais recentes, no total).
+* A pontuação acumulada total por palavra NÃO tem esse limite.
+* Em ordenação, cada adjetivo da frase recebe o resultado do desafio completo.
+* Flashcards contam separadamente "Lembrei/Fácil" e "Difícil"; não inflam
+  o placar de acertos dos quizzes.
+* É possível desativar todas as palavras já dominadas, mantendo os dados.
 
-PERSONALIZAR O VOCABULÁRIO
-Abra vocabulario.js: cada linha segue o formato
-    word|tradução principal;sinônimo;outro sinônimo
-As entradas ficam nos grupos adjective/adverb e common/intermediate/rare.
-O sistema reconstrói o banco automaticamente e elimina duplicatas de escrita
-na mesma classe. Evite modificar IDs de palavras que já foram estudadas.
+BACKUP / MIGRAÇÃO DA V1
+* Configurações → Exportar backup: salva um arquivo JSON V2 com seleção,
+  acertos, erros, séries, datas, revisões e filtros temáticos.
+* Configurações → Importar backup aceita arquivos exportados da V1 ou V2.
+* Se abriu a V1 em um arquivo ou navegador diferente, exporte o JSON da V1,
+  abra a V2 e importe-o. Não presuma que o armazenamento foi transferido.
+* Importar SUBSTITUI os dados locais existentes (há confirmação antes).
+* O histórico detalhado com datas começa na V2. A V1 não guardava essas datas.
+* O progresso depende do armazenamento local do navegador. Sempre mantenha
+  backups se trocar de computador/navegador ou limpar os dados do site.
 
 ARQUIVOS DO PROJETO
-- index.html        interface principal
-- styles.css        estilos e design responsivo
-- app.js            lógica de quiz, filtros, progresso, flashcards, backups
-- vocabulario.js    lista extensível de vocabulário
-- LEIA-ME.txt       este manual
+index.html       Interface de navegação
+styles.css       Estilo original da V1
+styles-v2.css    Novos componentes e responsividade da V2
+app.js           Estado, interface, quizzes, ranking, flashcards e backups
+vocabulario.js   Adjetivos e advérbios da V1
+substantivos.js  Vocabulário temático de substantivos
 
-VERSÃO
-Baú de Vocabulário V1 — arquivo estático, sem dependências externas.
+OBS.: A síntese de voz usa os recursos do navegador e pode depender das vozes
+instaladas no sistema operacional.
