@@ -1,4 +1,4 @@
-BAÚ DE VOCABULÁRIO — V2.1
+BAÚ DE VOCABULÁRIO — V2.2
 ===========================
 Aplicativo independente em HTML + CSS + JavaScript puro.
 Funciona inteiramente offline; não precisa instalar nada ou usar servidor.
@@ -11,7 +11,7 @@ COMEÇAR
 5. Em "Placar de palavras", acompanhe seus acertos, erros e domínio.
 
 PARA QUEM PREFERE UM ARQUIVO SÓ
-Há uma edição separada chamada Bau_de_Vocabulario_V2_UNICO.html.
+Há uma edição separada chamada Bau_de_Vocabulario_V2_2_UNICO.html.
 Ela funciona sem os demais arquivos. Não extraia nada: basta abrir.
 
 BANCO DE PALAVRAS
@@ -92,5 +92,14 @@ NOVIDADE V2.1 — DURAÇÃO: TODAS AS PALAVRAS DA SELEÇÃO
 * O total aparece no painel e pode chegar a milhares de perguntas;
   o recorte fica fixo durante a sessão e não é retomado após fechar a aba.
 * O placar e as revisões anteriores são preservados (mesma chave de dados V2).
-* Identificadores de vocabulário distinguem classes gramaticais; uma grafia
-  usada como adjetivo e advérbio pode aparecer uma vez por classe.
+* V2.2: no modo completo a unicidade é pela grafia em inglês,
+  independente da classe (como "fast" adjetivo e "fast" advérbio).
+* As alternativas de múltipla escolha são DISTRAÇÕES e podem exibir
+  termos de outras perguntas. Isso não equivale a repeti-las como alvo.
+* Nas perguntas PT → EN, palavras inglesas diferentes podem ter a mesma
+  tradução portuguesa; o alvo inglês continua aparecendo uma vez.
+* Ao concluir, baixe a auditoria CSV com a palavra-alvo de cada pergunta,
+  na ordem exata em que apareceu. Também disponível em Configurações.
+* O JSON de backup da V2.2 preserva a última auditoria concluída.
+* Desafios de ordenação são contados por COMBINAÇÃO; um mesmo adjetivo
+  pode constar em diferentes combinações, mas a mesma combinação não repete.

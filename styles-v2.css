@@ -146,3 +146,9 @@ body.light .topic-setting-card{background:#fff}
 .session-review{max-width:580px;text-align:left;margin:15px auto 9px;padding:17px 20px;border:1px solid var(--border);border-radius:14px;background:var(--panel)}
 .session-review strong{font-size:12px;color:var(--text)}
 .session-review p{font-size:11px;line-height:1.8;word-break:break-word;color:var(--muted);margin:6px 0 0}
+
+/* V2.2 — auditoria do modo sem repetir */
+.quiz-limit-help{line-height:1.55}
+.results-actions [data-export-session]{border-color:#62d5b477;color:var(--mint);font-weight:750}
+.coverage-finish{display:flex;flex-direction:column;gap:7px}
+.coverage-finish span{display:block}
