@@ -1,4 +1,4 @@
-BAÚ DE VOCABULÁRIO — V2.0
+BAÚ DE VOCABULÁRIO — V2.1
 ===========================
 Aplicativo independente em HTML + CSS + JavaScript puro.
 Funciona inteiramente offline; não precisa instalar nada ou usar servidor.
@@ -77,3 +77,20 @@ substantivos.js  Vocabulário temático de substantivos
 
 OBS.: A síntese de voz usa os recursos do navegador e pode depender das vozes
 instaladas no sistema operacional.
+
+NOVIDADE V2.1 — DURAÇÃO: TODAS AS PALAVRAS DA SELEÇÃO
+* Abra Praticar → Duração → Todas as palavras da seleção · sem repetir.
+* Ao iniciar, o programa fotografa a lista de palavras ATIVAS que respeitam
+  a classe escolhida e os assuntos dos substantivos (OU ou E).
+* A lista é embaralhada UMA vez, e cada entrada aparece UMA única vez.
+* Ao concluir a última pergunta, abre o resultado automaticamente após
+  clicar em "Ver resultado", com porcentagem, cobertura e erros para revisão.
+* Na modalidade Misturado, cada palavra recebe um formato aleatório de
+  tradução ou classificação, quando compatível; ordenação fica fora desse
+  formato porque não corresponde a uma única palavra por desafio.
+* Na modalidade exclusiva Ordenação, cada combinação elegível surge uma vez.
+* O total aparece no painel e pode chegar a milhares de perguntas;
+  o recorte fica fixo durante a sessão e não é retomado após fechar a aba.
+* O placar e as revisões anteriores são preservados (mesma chave de dados V2).
+* Identificadores de vocabulário distinguem classes gramaticais; uma grafia
+  usada como adjetivo e advérbio pode aparecer uma vez por classe.

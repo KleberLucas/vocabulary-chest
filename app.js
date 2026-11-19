@@ -400,9 +400,12 @@
     const orderCount = eligiblePuzzles().length;
     const classCount = quizCandidates('classify','all').length;
     $('#quizTopicsBlock').classList.toggle('muted-picker',mode==='order'||mode==='classify'||posSel.value==='adjective'||posSel.value==='adverb');
-    const info = mode === 'order' ? `${orderCount} combinações compatíveis com suas palavras ativas` : mode === 'classify' ? `${classCount} adjetivos e advérbios não ambíguos disponíveis` : `${fmt(basic)} palavras ativas${mode==='mixed'&&posSel.value!=='noun'&&posSel.value!=='adverb' ? ` · ${orderCount} desafios de ordem` : ''}${mode==='mixed'&&posSel.value==='all' ? ` · ${classCount} palavras classificáveis` : ''}`;
-    $('#quizAvailable').textContent = info;
-    $('#startQuiz').disabled = types.length === 0;
+    const exhaustive = $('#quizLimit').value === 'all';
+    const count = mode === 'order' ? orderCount : mode === 'classify' ? classCount : basic;
+    const info = mode === 'order' ? `${orderCount} ${orderCount===1?'combinação compatível':'combinações compatíveis'} com suas palavras ativas` : mode === 'classify' ? `${classCount} ${classCount===1?'adjetivo ou advérbio não ambíguo disponível':'adjetivos e advérbios não ambíguos disponíveis'}` : `${fmt(basic)} ${basic===1?'palavra ativa':'palavras ativas'}${mode==='mixed'&&posSel.value!=='noun'&&posSel.value!=='adverb' ? ` · ${orderCount} ${orderCount===1?'desafio':'desafios'} de ordem` : ''}${mode==='mixed'&&posSel.value==='all' ? ` · ${classCount} ${classCount===1?'palavra classificável':'palavras classificáveis'}` : ''}`;
+    $('#quizAvailable').textContent = exhaustive ? `${info} · ${fmt(count)} ${mode === 'order' ? (count===1?'desafio único':'desafios únicos') : (count===1?'palavra sem repetição':'palavras sem repetição')} nesta sessão` : info;
+    $('#quizLimitHelp').textContent = !exhaustive ? 'Escolha quantas perguntas quer responder.' : mode === 'order' ? 'Cada combinação de adjetivos aparecerá uma única vez.' : mode === 'mixed' ? 'Todas as palavras filtradas, uma vez cada. No misturado, a ordenação fica de fora por não corresponder a uma palavra única.' : 'Todas as palavras ativas e filtradas aparecerão exatamente uma vez, em ordem aleatória.';
+    $('#startQuiz').disabled = types.length === 0 || (exhaustive && count === 0);
   }
   function startQuiz(preset) {
     if (preset) { $('#quizMode').value = preset; $('#quizPos').value = preset === 'order' ? 'adjective' : 'all'; }
@@ -410,11 +413,38 @@
     const mode = $('#quizMode').value, pos = $('#quizPos').value;
     const types = availableTypes(pos, mode);
     if (!types.length) { toast('Ative mais palavras nas configurações para jogar.', true); return; }
-    session = { mode, pos, limit: Number($('#quizLimit').value), types, used: new Set(), usedPuzzles: new Set(), typeBag: [], current: null, number: 0, correct: 0, answered: false, selected: null };
+    const exhaustive = $('#quizLimit').value === 'all';
+    const queue = exhaustive ? buildExhaustiveQueue(mode, pos, types) : [];
+    if (exhaustive && !queue.length) { toast('Não há palavras ativas para esta seleção.', true); return; }
+    session = { mode, pos, exhaustive, queue, limit: exhaustive ? queue.length : Number($('#quizLimit').value), types, used: new Set(), usedPuzzles: new Set(), typeBag: [], current: null, number: 0, correct: 0, answered: false, selected: null, missed: [] };
     $('#quizConfig').classList.add('hidden'); $('#quizResults').classList.add('hidden'); $('#quizStage').classList.remove('hidden');
     nextQuestion();
   }
+  // Fila fechada: mantém o recorte da seleção exatamente como estava ao iniciar.
+  // A mesma palavra (identificador = classe + inglês) nunca volta na sessão.
+  function buildExhaustiveQueue(mode, pos, types) {
+    if (mode === 'order') {
+      return shuffle(quizCandidates('order', pos).map(puzzle => ({type:'order', puzzle})));
+    }
+    const pool = mode === 'classify' ? quizCandidates('classify', pos) : filteredActiveWords(pos, 'quiz');
+    const classifiable = new Set(types.includes('classify') ? quizCandidates('classify', 'all').map(w => w.id) : []);
+    return shuffle(pool.map(word => {
+      // O modo misturado cobre todas as palavras; ordenação tem vários adjetivos
+      // por questão e, por isso, não participa de uma rodada de palavras únicas.
+      const compatible = mode === 'mixed'
+        ? types.filter(type => type !== 'order' && (type !== 'classify' || classifiable.has(word.id)))
+        : [mode];
+      return {type:pick(compatible), word};
+    }));
+  }
   function pickQuestion() {
+    if (session.exhaustive) {
+      const item = session.queue.pop();
+      if (!item) return null;
+      return item.type === 'order'
+        ? {...item, orderAnswer: [], orderBank: shuffle(item.puzzle.adjectives)}
+        : item;
+    }
     if (!session.typeBag.length) session.typeBag = shuffle(session.types);
     const type = session.typeBag.pop();
     const pool = quizCandidates(type, session.pos);
@@ -553,7 +583,9 @@
       });
       const input = $('#answerInput'); if (input) input.disabled = true;
     }
+    if (!correct) session.missed.push(q.type === 'order' ? q.puzzle.adjectives.join(' + ') : q.word.en);
     $('#quizScore').textContent = `${session.correct} acerto${session.correct===1?'':'s'}`;
+    if (session.limit) $('#quizProgress').style.width = `${Math.min(100, session.number / session.limit * 100)}%`;
     $('#checkAnswer').classList.add('hidden'); $('#nextQuestion').classList.remove('hidden');
     $('#nextQuestion').textContent = session.limit && session.number >= session.limit ? 'Ver resultado →' : 'Próxima pergunta →';
     $('#nextQuestion').focus();
@@ -561,8 +593,14 @@
   function finishQuiz() {
     if (!session) return;
     const n = session.number, c = session.correct, pct = n ? Math.round(c/n*100) : 0;
+    const missed = session.missed;
+    const comprehensive = session.exhaustive;
+    const coverage = comprehensive
+      ? `<div class="coverage-finish"><strong>✓ ${fmt(n)} de ${fmt(session.limit)} ${session.mode==='order'?(n===1?'desafio concluído':'desafios concluídos'):(n===1?'palavra percorrida':'palavras percorridas')}</strong><span>Seleção completa · sorteio sem repetição · ${fmt(n-c)} erro${n-c===1?'':'s'}</span></div>`
+      : '';
+    const review = missed.length ? `<div class="session-review"><strong>Vale revisar ${fmt(missed.length)} ${session.mode==='order'?'desafio(s)':'palavra(s)'}</strong><p>${missed.slice(0,15).map(escapeHTML).join(' · ')}${missed.length>15?` · e mais ${fmt(missed.length-15)}...`:''}</p></div>` : '';
     $('#quizStage').classList.add('hidden'); $('#quizResults').classList.remove('hidden');
-    $('#quizResults').innerHTML = `<div class="results-symbol">${pct>=85?'✧':pct>=60?'✳':'↗'}</div><span class="eyebrow small">SESSÃO CONCLUÍDA</span><h2>${pct>=85?'Muito bem!':pct>=60?'Bom progresso!':'Continue praticando!'}</h2><div class="results-big">${pct}%</div><p>Você acertou <strong>${c}</strong> de <strong>${n}</strong> questões. Cada tentativa ajuda a identificar as palavras que merecem atenção.</p><div class="results-actions"><button type="button" class="btn btn-primary" data-result="again">Praticar novamente ${icon('refresh')}</button><button type="button" class="btn btn-outline" data-page-go="stats">Ver minha evolução ${icon('chart')}</button><button type="button" class="btn btn-outline" data-result="config">Alterar desafio</button></div>`;
+    $('#quizResults').innerHTML = `<div class="results-symbol">${pct>=85?'✧':pct>=60?'✳':'↗'}</div><span class="eyebrow small">SESSÃO CONCLUÍDA</span><h2>${pct>=85?'Muito bem!':pct>=60?'Bom progresso!':'Continue praticando!'}</h2><div class="results-big">${pct}%</div><p>Você acertou <strong>${fmt(c)}</strong> de <strong>${fmt(n)}</strong> questões. Cada tentativa ajuda a identificar as palavras que merecem atenção.</p>${coverage}${review}<div class="results-actions"><button type="button" class="btn btn-primary" data-result="again">Praticar novamente ${icon('refresh')}</button><button type="button" class="btn btn-outline" data-page-go="stats">Ver minha evolução ${icon('chart')}</button><button type="button" class="btn btn-outline" data-result="config">Alterar desafio</button></div>`;
     session = null;
     renderGlobal();
   }
@@ -811,7 +849,7 @@
     });
     $('#wordDetailClose').addEventListener('click',()=>$('#wordDetailModal').classList.add('hidden'));
     $('#wordDetailModal').addEventListener('click',e=>{if(e.target.id==='wordDetailModal')$('#wordDetailModal').classList.add('hidden');});
-    ['quizMode','quizPos'].forEach(id=>$('#'+id).addEventListener('change',renderQuizAvailability));
+    ['quizMode','quizPos','quizLimit'].forEach(id=>$('#'+id).addEventListener('change',renderQuizAvailability));
     $('#startQuiz').addEventListener('click',()=>startQuiz());
     $('#quitQuiz').addEventListener('click',leaveQuiz);
     $('#checkAnswer').addEventListener('click',checkAnswer);
