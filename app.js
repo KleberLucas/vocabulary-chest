@@ -1,10 +1,10 @@
-/* Baú de Vocabulário V2.3.1 — aplicativo 100% client-side, sem bibliotecas e sem rede. */
+/* Baú de Vocabulário V2.4 — aplicativo 100% client-side, sem bibliotecas e sem rede. */
 (() => {
   'use strict';
   const TIER_LABEL = { common: 'Comum', intermediate: 'Intermediária', rare: 'Avançada' };
   const POS_LABEL = { adjective: 'Adjetivo', adverb: 'Advérbio', noun:'Substantivo' };
   const POS_PLURAL = { adjective:'Adjetivos', adverb:'Advérbios', noun:'Substantivos' };
-  const TOPICS = (window.BAU_NOUN_TOPICS || []).map(({id,label,tier})=>({id,label,tier}));
+  const TOPICS = [...(window.BAU_NOUN_TOPICS || []).map(({id,label,tier})=>({id,label,tier,pos:'noun'})), ...(window.BAU_MODIFIER_TOPICS || []).map(({id,label,pos})=>({id,label,pos}))];
   const topicById = new Map(TOPICS.map(t=>[t.id,t]));
   const TIER_ORDER = ['common', 'intermediate', 'rare'];
   const POS_ORDER = ['adjective', 'adverb', 'noun'];
@@ -79,7 +79,10 @@
     }
   }
   words.forEach(w=>{if(!w.topics) w.topics=[];});
-  const topicWords = new Map(TOPICS.map(t=>[t.id,words.filter(w=>w.pos==='noun'&&w.topics.includes(t.id))]));
+  for(const t of window.BAU_MODIFIER_TOPICS || []) for(const en of t.words){
+    const w=wordMap.get(`${t.pos}:${en}`); if(w&&!w.topics.includes(t.id))w.topics.push(t.id);
+  }
+  const topicWords = new Map(TOPICS.map(t=>[t.id,words.filter(w=>w.topics.includes(t.id))]));
   // Ordenação global: todas as comuns, depois intermediárias, depois avançadas;
   // dentro de cada faixa, classe gramatical e ordem alfabética.
   words.sort((a,b) => TIER_ORDER.indexOf(a.tier)-TIER_ORDER.indexOf(b.tier) || POS_ORDER.indexOf(a.pos)-POS_ORDER.indexOf(b.pos) || a.en.localeCompare(b.en,'en'));
@@ -133,7 +136,7 @@
   // → cor → origem → material → finalidade. Existem exceções reais e variações naturais.
   const validPuzzles = ORDER_PUZZLES.filter(p => p.adjectives.every(a => wordMap.has(`adjective:${a.toLowerCase()}`)));
 
-  const defaultState = () => ({ overrides:{},stats:{},cards:{},daily:{},history:[],filters:{quizTopics:[],flashTopics:[],libraryTopics:[],quizTopicLogic:'any',flashTopicLogic:'any',libraryTopicLogic:'any',quizScope:'active'},theme:'dark',lastQuizAudit:null });
+  const defaultState = () => ({ overrides:{},stats:{},cards:{},daily:{},history:[],filters:{quizTopics:[],flashTopics:[],libraryTopics:[],quizTopicLogic:'any',flashTopicLogic:'any',libraryTopicLogic:'any',quizScope:'active',quizTier:'all',flashTier:'all'},theme:'dark',lastQuizAudit:null });
   function readState() {
     try {
       const raw = JSON.parse(localStorage.getItem(STORE_KEY) || localStorage.getItem(LEGACY_STORE_KEY));
@@ -181,14 +184,19 @@
   }
   const mastered = () => words.filter(w=>masteryOf(w.id).key==='mastered').length;
   const learned = () => words.filter(w=>masteryOf(w.id).key==='strong').length;
-  const topicMatch = (w, ids, logic='any') => !ids?.length || (w.pos==='noun' && (logic==='all' ? ids.every(id=>w.topics.includes(id)) : ids.some(id=>w.topics.includes(id))));
+  const topicMatch = (w, ids, logic='any') => !ids?.length || (logic==='all' ? ids.every(id=>w.topics.includes(id)) : ids.some(id=>w.topics.includes(id)));
   const selectedTopics = key => Array.isArray(state.filters[key+'Topics']) ? state.filters[key+'Topics'].filter(id=>topicById.has(id)) : [];
+  const sectionPos = key => $('#'+({quiz:'quizPos',flash:'flashPos',library:'wordPos'}[key])).value;
+  const visibleTopics = key => TOPICS.filter(t=>(sectionPos(key)==='all'||t.pos===sectionPos(key)) && !(key==='quiz'&&$('#quizMode').value==='classify'&&t.pos==='noun'));
+  const effectiveTopics = key => {const visible=new Set(visibleTopics(key).map(t=>t.id));return selectedTopics(key).filter(id=>visible.has(id));};
+  const sessionTier = key => TIER_ORDER.includes(state.filters[key+'Tier'])?state.filters[key+'Tier']:'all';
   const topicLogic = key => state.filters[key+'TopicLogic']==='all' ? 'all' : 'any';
   // Só a tela Praticar usa o escopo temporário. Não modifica ativações individuais.
   const quizScope = () => state.filters.quizScope === 'all' ? 'all' : 'active';
   const filteredActiveWords = (pos,section) => {
     const pool = section === 'quiz' && quizScope() === 'all' ? words : activeWords();
-    return pool.filter(w => (pos==='all' || w.pos===pos) && (!selectedTopics(section).length || (w.pos!=='noun' && section==='quiz') || topicMatch(w,selectedTopics(section),topicLogic(section))));
+    const ids=effectiveTopics(section), tier=sessionTier(section);
+    return pool.filter(w => (pos==='all' || w.pos===pos) && (tier==='all'||w.tier===tier) && topicMatch(w,ids,topicLogic(section)));
   };
   function sortByScore(a,b,method) {
     const A=statOf(a.id),B=statOf(b.id), nA=(A.correct||0)+(A.wrong||0),nB=(B.correct||0)+(B.wrong||0);
@@ -290,12 +298,15 @@
     }).join('');
   }
   const scoreChip = w => { const m=masteryOf(w.id);return `<span class="mastery-badge ${m.key}">${m.label}</span>`; };
-  const topicShort = w => w.pos==='noun' ? `<span class="word-topics">${w.topics.slice(0,2).map(t=>escapeHTML(topicById.get(t)?.label||t)).join(' · ')}${w.topics.length>2?' +'+(w.topics.length-2):''}</span>` : '';
+  const topicShort = w => w.topics.length ? `<span class="word-topics">${w.topics.slice(0,2).map(t=>escapeHTML(topicById.get(t)?.label||t)).join(' · ')}${w.topics.length>2?' +'+(w.topics.length-2):''}</span>` : '';
   function topicPicker(target) {
     const place=$('#'+target+'TopicPicker');if(!place)return;
-    const key=target==='library'?'library':target;
-    const chosen=selectedTopics(key),wasOpen=place.querySelector('details')?.open||false;
-    place.innerHTML=`<details class="topic-picker" ${wasOpen?'open':''}><summary><span>▦ &nbsp; ${chosen.length?`${chosen.length} assunto${chosen.length!==1?'s':''} selecionado${chosen.length!==1?'s':''}`:'Todos os assuntos'} </span><span class="topic-picker-chevron">⌄</span></summary><div class="topic-picker-inner"><div class="topic-picker-tools"><input class="topic-search" data-topic-search="${target}" placeholder="Pesquisar entre ${TOPICS.length} assuntos..." aria-label="Pesquisar assuntos" type="search"><button type="button" class="mini-btn" data-topic-clear="${target}">Limpar seleção</button></div><div class="topic-grid">${TOPICS.map(t=>`<button class="topic-chip ${chosen.includes(t.id)?'selected':''}" type="button" data-topic-toggle="${target}" data-topic="${t.id}"><span>${escapeHTML(t.label)}</span><small>${fmt(topicWords.get(t.id)?.length||0)}</small></button>`).join('')}</div></div></details>`;
+    const old=place.querySelector('details'),wasOpen=old?.open||false, search=old?.querySelector('input')?.value||'', scroll=old?.querySelector('.topic-grid')?.scrollTop||0;
+    const chosen=effectiveTopics(target), available=visibleTopics(target), tier=target==='library'?$('#wordTier').value:sessionTier(target);
+    const count=t=>(topicWords.get(t.id)||[]).filter(w=>(tier==='all'||w.tier===tier)&&(target==='quiz'?quizScope()==='all'||active(w):target==='flash'?active(w):$('#wordState').value==='all'||active(w)===($('#wordState').value==='on'))).length;
+    const sections=POS_ORDER.map(pos=>{const ts=available.filter(t=>t.pos===pos);if(!ts.length)return '';return `<div class="topic-class-heading">${POS_PLURAL[pos]} · ${ts.length} assuntos</div>${ts.map(t=>`<button class="topic-chip ${chosen.includes(t.id)?'selected':''}" type="button" aria-pressed="${chosen.includes(t.id)}" data-topic-toggle="${target}" data-topic="${t.id}"><span>${escapeHTML(t.label)}</span><small>${fmt(count(t))}</small></button>`).join('')}`;}).join('');
+    place.innerHTML=`<details class="topic-picker" ${wasOpen?'open':''}><summary><span>▦ &nbsp; ${chosen.length?`${chosen.length} assunto${chosen.length!==1?'s':''} selecionado${chosen.length!==1?'s':''}`:'Todos os assuntos'} </span><span class="topic-picker-chevron">⌄</span></summary><div class="topic-picker-inner"><div class="topic-picker-tools"><input class="topic-search" data-topic-search="${target}" placeholder="Pesquisar entre ${available.length} assuntos..." aria-label="Pesquisar assuntos" type="search" value="${escapeHTML(search)}"><button type="button" class="mini-btn" data-topic-clear="${target}">Limpar seleção</button></div><div class="topic-grid">${sections}</div><small class="topic-hint">Os números mostram as palavras elegíveis por assunto. OU reúne temas; E exige todos os temas na mesma palavra (classes diferentes não têm interseção).</small></div></details>`;
+    if(search)refreshPickerFilter(place.querySelector('input'));place.querySelector('.topic-grid').scrollTop=scroll;
   }
   function renderAllPickers(){['quiz','library','flash'].forEach(topicPicker);}
   function refreshPickerFilter(input) {
@@ -303,11 +314,12 @@
     container?.querySelectorAll('.topic-chip').forEach(el=>{el.classList.toggle('hidden',!normalize(topicById.get(el.dataset.topic)?.label).includes(terms));});
   }
   function renderLibrary() {
+    topicPicker('library');
     const count=activeWords().length;
     $('#libraryTotals').innerHTML=`<div class="library-pill"><strong>${fmt(words.length)}</strong> palavras no banco</div><div class="library-pill"><strong>${fmt(count)}</strong> ativas</div><div class="library-pill"><strong>${fmt(words.filter(w=>w.pos==='noun').length)}</strong> substantivos</div><div class="library-pill"><strong>${fmt(mastered())}</strong> dominadas</div>`;
     const query=normalize($('#wordSearch').value);
     const pos=$('#wordPos').value,tier=$('#wordTier').value,visibility=$('#wordState').value;
-    const match=words.filter(w=>(pos==='all'||w.pos===pos)&&(tier==='all'||w.tier===tier)&&(visibility==='all'||active(w)===(visibility==='on'))&&(!query||normalize(w.en).includes(query)||w.pt.some(t=>normalize(t).includes(query)))&&topicMatch(w,selectedTopics('library'),topicLogic('library'))&&($('#wordMastery').value==='all'||masteryOf(w.id).key===$('#wordMastery').value));
+    const match=words.filter(w=>(pos==='all'||w.pos===pos)&&(tier==='all'||w.tier===tier)&&(visibility==='all'||active(w)===(visibility==='on'))&&(!query||normalize(w.en).includes(query)||w.pt.some(t=>normalize(t).includes(query)))&&topicMatch(w,effectiveTopics('library'),topicLogic('library'))&&($('#wordMastery').value==='all'||masteryOf(w.id).key===$('#wordMastery').value));
     const sort=$('#wordSort').value;
     if(sort!=='frequency')match.sort((a,b)=>sortByScore(a,b,sort));
     const shown=match.slice(0,listLimit);
@@ -321,20 +333,21 @@
     $('#wordListingCount').textContent=`Exibindo ${fmt(shown.length)} de ${fmt(match.length)} palavras`;
     $('#loadMoreWords').classList.toggle('hidden',match.length<=listLimit);
   }
+  const settingsMembers = topicId => (topicWords.get(topicId)||[]).filter(w=>$('#settingsTopicTier').value==='all'||w.tier===$('#settingsTopicTier').value);
   function setTopicGroup(topicId,enabled) {
     const topic=topicById.get(topicId);if(!topic)return;
-    (topicWords.get(topicId)||[]).forEach(w=>{state.overrides[w.id]=enabled;});
+    const members=settingsMembers(topicId);members.forEach(w=>{state.overrides[w.id]=enabled;});
     save();renderGlobal();renderHome();renderSettings();renderLibrary();renderQuizAvailability();
     if(currentPage==='flash')startFlash();if(currentPage==='ranking')renderRanking();
-    toast(`${topic.label}: ${enabled?'ativadas':'desativadas'} ${fmt(topicWords.get(topicId)?.length||0)} palavras.`);
+    toast(`${topic.label}: ${enabled?'ativadas':'desativadas'} ${fmt(members.length)} palavras.`);
   }
   function renderTopicSettings(){
-    const needle=normalize($('#settingsTopicSearch').value),tier=$('#settingsTopicTier').value;
-    const available=TOPICS.filter(t=>(tier==='all'||t.tier===tier)&&normalize(t.label).includes(needle));
-    $('#topicSettings').innerHTML=available.length?available.map(t=>{
-      const a=topicWords.get(t.id)||[],on=a.filter(active).length;
-      return `<div class="topic-setting-card"><div class="topic-setting-top"><div><span class="tiny-topic">${TIER_LABEL[t.tier].toUpperCase()}</span><h4>${escapeHTML(t.label)}</h4></div><span class="topic-count">${fmt(on)} / ${fmt(a.length)}</span></div><div class="topic-progress"><span style="width:${a.length?on/a.length*100:0}%"></span></div><div class="topic-setting-actions"><button type="button" class="mini-btn" data-topic-group="${t.id}|on">+ Ativar grupo</button><button type="button" class="mini-btn" data-topic-group="${t.id}|off">− Desativar</button></div></div>`;
-    }).join(''):`<div class="empty-state"><h3>Nenhum assunto encontrado</h3><p>Tente outra busca ou faixa.</p></div>`;
+    const needle=normalize($('#settingsTopicSearch').value),tier=$('#settingsTopicTier').value,pos=$('#settingsTopicPos').value;
+    const available=TOPICS.filter(t=>(pos==='all'||t.pos===pos)&&settingsMembers(t.id).length&&normalize(t.label).includes(needle));
+    $('#topicSettings').innerHTML=available.length?POS_ORDER.map(p=>{const ts=available.filter(t=>t.pos===p);if(!ts.length)return '';return `<div class="topic-settings-heading"><strong>${POS_PLURAL[p]}</strong><span>${ts.length} assuntos</span></div>`+ts.map(t=>{
+      const a=settingsMembers(t.id),on=a.filter(active).length;
+      return `<div class="topic-setting-card"><div class="topic-setting-top"><div><span class="tiny-topic">${POS_LABEL[t.pos].toUpperCase()} · ${tier==='all'?'TODAS AS FAIXAS':TIER_LABEL[tier].toUpperCase()}</span><h4>${escapeHTML(t.label)}</h4></div><span class="topic-count">${fmt(on)} / ${fmt(a.length)}</span></div><div class="topic-progress"><span style="width:${a.length?on/a.length*100:0}%"></span></div><div class="topic-setting-actions"><button type="button" class="mini-btn" data-topic-group="${t.id}|on">+ Ativar grupo</button><button type="button" class="mini-btn" data-topic-group="${t.id}|off">− Desativar</button><button type="button" class="mini-btn" data-topic-view="${t.id}">Ver palavras →</button></div></div>`;
+    }).join('');}).join(''):`<div class="empty-state"><h3>Nenhum assunto encontrado</h3><p>Tente outra busca ou faixa.</p></div>`;
   }
   function renderSettings(){
     $('#settingTotal').innerHTML=`<strong>${fmt(activeWords().length)}</strong> de ${fmt(words.length)} ativas`;
@@ -356,7 +369,7 @@
     const all=rankingWords(),shown=all.slice(0,rankLimit);
     $('#rankRows').innerHTML=shown.map((w,i)=>{
       const st=statOf(w.id),n=(st.correct||0)+(st.wrong||0),pct=n?Math.round(100*(st.correct||0)/n):0;
-      return `<div class="rank-row"><span class="rank-index">${fmt(i+1).padStart(2,'0')}</span><div class="rank-word"><button type="button" data-word-detail="${escapeHTML(w.id)}" class="rank-word-name">${escapeHTML(w.en)}</button><span>${escapeHTML(w.pt.slice(0,2).join(' · '))} ${w.pos==='noun'?' · '+escapeHTML((topicById.get(w.topics[0])||{}).label||''):''}</span></div><div class="rank-numbers"><strong>✓ ${fmt(st.correct)}</strong><span>✕ ${fmt(st.wrong)} · ${pct}%</span></div><div class="rank-mastery">${scoreChip(w)}</div><button class="toggle ${active(w)?'on':''}" type="button" data-word-toggle="${escapeHTML(w.id)}" role="switch" aria-checked="${active(w)}" aria-label="${active(w)?'Desativar':'Ativar'} ${escapeHTML(w.en)}"></button></div>`;
+      return `<div class="rank-row"><span class="rank-index">${fmt(i+1).padStart(2,'0')}</span><div class="rank-word"><button type="button" data-word-detail="${escapeHTML(w.id)}" class="rank-word-name">${escapeHTML(w.en)}</button><span>${escapeHTML(w.pt.slice(0,2).join(' · '))} ${w.topics.length?' · '+escapeHTML((topicById.get(w.topics[0])||{}).label||''):''}</span></div><div class="rank-numbers"><strong>✓ ${fmt(st.correct)}</strong><span>✕ ${fmt(st.wrong)} · ${pct}%</span></div><div class="rank-mastery">${scoreChip(w)}</div><button class="toggle ${active(w)?'on':''}" type="button" data-word-toggle="${escapeHTML(w.id)}" role="switch" aria-checked="${active(w)}" aria-label="${active(w)?'Desativar':'Ativar'} ${escapeHTML(w.en)}"></button></div>`;
     }).join('')||`<div class="empty-state"><h3>Nenhuma palavra encontrada</h3><p>Altere a pesquisa ou os filtros.</p></div>`;
     $('#rankCount').textContent=`Exibindo ${fmt(shown.length)} de ${fmt(all.length)} palavras`;
     $('#moreRanks').classList.toggle('hidden',shown.length>=all.length);
@@ -365,7 +378,7 @@
     const w=wordMap.get(id);if(!w)return;
     const st=statOf(id),m=masteryOf(id),n=(st.correct||0)+(st.wrong||0),history=state.history.filter(e=>e.id===id).slice(-24).reverse();
     const fdate=x=>Number(x)?new Date(x).toLocaleString('pt-BR'):'Ainda não registrado';
-    $('#wordDetailContent').innerHTML=`<span class="eyebrow small">HISTÓRICO INDIVIDUAL</span><h2 id="wordDetailTitle">${escapeHTML(w.en)}</h2><p>${escapeHTML(w.pt.join(' · '))}</p><div class="detail-tags"><span class="pill ${w.pos}">${POS_LABEL[w.pos]}</span><span class="pill ${w.tier}">${TIER_LABEL[w.tier]}</span>${scoreChip(w)}</div>${w.pos==='noun'?`<p class="detail-topics">Assuntos: ${w.topics.map(t=>escapeHTML(topicById.get(t)?.label||t)).join(' · ')}</p>`:''}<div class="detail-numbers"><div><strong>${fmt(st.correct)}</strong><span>Acertos no quiz</span></div><div><strong>${fmt(st.wrong)}</strong><span>Erros no quiz</span></div><div><strong>${n?Math.round(100*st.correct/n):0}%</strong><span>Precisão</span></div><div><strong>${fmt(st.flashKnown)}</strong><span>Lembrado nos cards</span></div></div><div class="detail-metadata"><p><b>Sequência atual:</b> ${fmt(st.currentStreak)} · <b>Melhor sequência:</b> ${fmt(st.bestStreak)}</p><p><b>Última tentativa:</b> ${fdate(st.lastAttempt)}</p><p><b>Último acerto:</b> ${fdate(st.lastCorrect)}</p><p><b>Flashcards marcados difíceis:</b> ${fmt(st.flashHard)}</p></div><h3>Últimas tentativas</h3><div class="detail-history">${history.length?history.map(x=>`<div><span class="history-mark ${x.correct?'yes':'no'}">${x.correct?'✓':'✕'}</span><span>${escapeHTML({'write-en':'Digitação PT → EN','write-pt':'Digitação EN → PT','choice-en':'Alternativas PT → EN','choice-pt':'Alternativas EN → PT','classify':'Classe gramatical','order':'Ordem de adjetivos'}[x.type]||x.type)}</span><time>${fdate(x.time)}</time></div>`).join(''):'<p>Sem eventos individuais nesta versão. Acertos importados da V1 continuam no placar, mesmo sem data.</p>'}</div><div class="detail-bottom"><button class="btn btn-outline" data-word-toggle="${escapeHTML(w.id)}" aria-checked="${active(w)}">${active(w)?'Desativar palavra':'Ativar palavra'}</button><button class="btn btn-primary" data-speak="${escapeHTML(w.id)}">Ouvir pronúncia ${icon('sound')}</button></div>`;
+    $('#wordDetailContent').innerHTML=`<span class="eyebrow small">HISTÓRICO INDIVIDUAL</span><h2 id="wordDetailTitle">${escapeHTML(w.en)}</h2><p>${escapeHTML(w.pt.join(' · '))}</p><div class="detail-tags"><span class="pill ${w.pos}">${POS_LABEL[w.pos]}</span><span class="pill ${w.tier}">${TIER_LABEL[w.tier]}</span>${scoreChip(w)}</div>${w.topics.length?`<p class="detail-topics">Assuntos: ${w.topics.map(t=>escapeHTML(topicById.get(t)?.label||t)).join(' · ')}</p>`:''}<div class="detail-numbers"><div><strong>${fmt(st.correct)}</strong><span>Acertos no quiz</span></div><div><strong>${fmt(st.wrong)}</strong><span>Erros no quiz</span></div><div><strong>${n?Math.round(100*st.correct/n):0}%</strong><span>Precisão</span></div><div><strong>${fmt(st.flashKnown)}</strong><span>Lembrado nos cards</span></div></div><div class="detail-metadata"><p><b>Sequência atual:</b> ${fmt(st.currentStreak)} · <b>Melhor sequência:</b> ${fmt(st.bestStreak)}</p><p><b>Última tentativa:</b> ${fdate(st.lastAttempt)}</p><p><b>Último acerto:</b> ${fdate(st.lastCorrect)}</p><p><b>Flashcards marcados difíceis:</b> ${fmt(st.flashHard)}</p></div><h3>Últimas tentativas</h3><div class="detail-history">${history.length?history.map(x=>`<div><span class="history-mark ${x.correct?'yes':'no'}">${x.correct?'✓':'✕'}</span><span>${escapeHTML({'write-en':'Digitação PT → EN','write-pt':'Digitação EN → PT','choice-en':'Alternativas PT → EN','choice-pt':'Alternativas EN → PT','classify':'Classe gramatical','order':'Ordem de adjetivos'}[x.type]||x.type)}</span><time>${fdate(x.time)}</time></div>`).join(''):'<p>Sem eventos individuais nesta versão. Acertos importados da V1 continuam no placar, mesmo sem data.</p>'}</div><div class="detail-bottom"><button class="btn btn-outline" data-word-toggle="${escapeHTML(w.id)}" aria-checked="${active(w)}">${active(w)?'Desativar palavra':'Ativar palavra'}</button><button class="btn btn-primary" data-speak="${escapeHTML(w.id)}">Ouvir pronúncia ${icon('sound')}</button></div>`;
     $('#wordDetailModal').classList.remove('hidden');$('#wordDetailClose').focus();
   }
   function renderStats(){
@@ -385,9 +398,9 @@
     $('#statsTopWords').innerHTML=top.length?top.map(w=>`<button type="button" class="top-word-card" data-word-detail="${escapeHTML(w.id)}"><span><strong>${escapeHTML(w.en)}</strong><small>${escapeHTML(w.pt[0])}</small></span><b>✓ ${fmt(statOf(w.id).correct)}</b></button>`).join(''):'<p>Após seus primeiros quizzes, suas palavras mais acertadas aparecerão aqui.</p>';
   }
   // --- Quizzes ------------------------------------------------------------
-  function eligiblePuzzles(){return validPuzzles.filter(p=>quizScope()==='all'||p.adjectives.every(en=>active(wordMap.get(`adjective:${en.toLowerCase()}`))));}
+  function eligiblePuzzles(){const targets=new Set(filteredActiveWords('adjective','quiz').map(w=>w.id));return validPuzzles.filter(p=>{const ws=p.adjectives.map(en=>wordMap.get(`adjective:${en.toLowerCase()}`));return ws.every(w=>quizScope()==='all'||active(w))&&ws.some(w=>targets.has(w.id));});}
   function quizCandidates(type,pos){
-    if(type==='order')return pos==='adverb'||pos==='noun'?[]:eligiblePuzzles();
+    if(type==='order')return pos==='adverb'||pos==='noun'||($('#quizMode').value==='mixed'&&(effectiveTopics('quiz').length||sessionTier('quiz')!=='all'))?[]:eligiblePuzzles();
     if(type==='classify')return pos!=='all'?[]:filteredActiveWords('all','quiz').filter(w=>(w.pos==='adjective'||w.pos==='adverb')&&ambiguity.get(normalize(w.en)).size===1&&!ambiguousForClassify.has(normalize(w.en)));
     return filteredActiveWords(pos,'quiz');
   }
@@ -446,7 +459,8 @@
     const orderCount = eligiblePuzzles().length;
     const classCount = quizCandidates('classify','all').length;
     const scopeLabel = quizScope()==='all' ? 'da coleção (ativas e inativas)' : 'ativas';
-    $('#quizTopicsBlock').classList.toggle('muted-picker',mode==='order'||mode==='classify'||posSel.value==='adjective'||posSel.value==='adverb');
+    topicPicker('quiz');
+    $('#quizTopicNote').textContent=mode==='order'?'A ordenação usa frases com pelo menos um adjetivo do tema/faixa, acompanhado de outros adjetivos elegíveis pelo escopo.':'Escolha temas da classe selecionada. Sem seleção, todos os assuntos dessa classe entram.';
     const exhaustive = $('#quizLimit').value === 'all';
     const baseCount = mode === 'order' ? orderCount : exhaustiveUniquePool(mode, posSel.value).length;
     const extraCount = exhaustive && mode!=='order' ? synonymExtras(exhaustiveUniquePool(mode,posSel.value),mode).length : 0;
@@ -719,7 +733,7 @@
     }
     const csvCell = value => `"${String(value ?? '').replace(/"/g,'""')}"`;
     const rows = [
-      ['Baú de Vocabulário V2.3.1 — auditoria de cobertura completa'],
+      ['Baú de Vocabulário V2.4 — auditoria de cobertura completa'],
       ['Concluída em',report.finishedAt], ['Modo',report.mode], ['Classe',report.pos], ['Escopo',report.scope||'active'],
       ['Total apresentado',report.total], ['Palavras/desafios obrigatórios',report.baseCount ?? report.unique],
       ['Palavras-base diferentes apresentadas',report.unique], ['Revisões extras',report.extraCount||0],
@@ -774,6 +788,7 @@
     return !card || !Number(card.due) || Number(card.due) <= Date.now();
   }
   function startFlash() {
+    topicPicker('flash');
     const pos = $('#flashPos').value, scope = $('#flashScope').value;
     const candidates = filteredActiveWords(pos,'flash').filter(w => scope === 'all' || due(w));
     if (scope === 'due') {
@@ -885,6 +900,7 @@
     if(Array.isArray(data.history)) next.history=data.history.filter(e=>e && wordMap.has(e.id) && typeof e.correct==='boolean' && typeof e.type==='string' && typeof e.time==='number' && e.time>=0 && e.time<1e16).slice(-5000).map(e=>({id:e.id,correct:e.correct,type:e.type.slice(0,24),time:e.time}));
     if(data.filters && typeof data.filters==='object'){
       next.filters.quizScope=data.filters.quizScope==='all'?'all':'active';
+      for(const key of ['quiz','flash'])next.filters[key+'Tier']=TIER_ORDER.includes(data.filters[key+'Tier'])?data.filters[key+'Tier']:'all';
       for(const key of ['quiz','flash','library']){
         const ids=data.filters[key+'Topics'];
         next.filters[key+'Topics']=Array.isArray(ids)?[...new Set(ids.filter(id=>typeof id==='string'&&topicById.has(id)))].slice(0,TOPICS.length):[];
@@ -951,12 +967,12 @@
   function applyFiltersToUI(){
     const scopeInput=$(`input[name="quizScope"][value="${quizScope()}"]`); if(scopeInput)scopeInput.checked=true;
     for(const key of ['quiz','flash','library'])$('#'+key+'TopicLogic').value=topicLogic(key);
+    for(const key of ['quiz','flash'])$('#'+key+'Tier').value=sessionTier(key);
     renderAllPickers();
   }
   function changeTopicSelection(section,id){
     const current=selectedTopics(section),selected=current.includes(id)?current.filter(x=>x!==id):[...current,id];
     state.filters[section+'Topics']=selected;
-    if(section==='quiz' && selected.length)$('#quizPos').value='noun';
     save();topicPicker(section);
     if(section==='quiz')renderQuizAvailability();
     if(section==='library'){listLimit=70;renderLibrary();}
@@ -972,7 +988,9 @@
       const selectedTopic=e.target.closest('[data-topic-toggle]');
       if(selectedTopic){changeTopicSelection(selectedTopic.dataset.topicToggle,selectedTopic.dataset.topic);return;}
       const clearTopic=e.target.closest('[data-topic-clear]');
-      if(clearTopic){const key=clearTopic.dataset.topicClear;state.filters[key+'Topics']=[];save();topicPicker(key);if(key==='quiz')renderQuizAvailability();if(key==='library'){listLimit=70;renderLibrary();}if(key==='flash')startFlash();return;}
+      if(clearTopic){const key=clearTopic.dataset.topicClear;state.filters[key+'Topics']=selectedTopics(key).filter(id=>!visibleTopics(key).some(t=>t.id===id));save();topicPicker(key);if(key==='quiz')renderQuizAvailability();if(key==='library'){listLimit=70;renderLibrary();}if(key==='flash')startFlash();return;}
+      const topicView=e.target.closest('[data-topic-view]');
+      if(topicView){const t=topicById.get(topicView.dataset.topicView);$('#wordPos').value=t.pos;$('#wordTier').value=$('#settingsTopicTier').value;$('#wordState').value='all';$('#wordSearch').value='';$('#wordMastery').value='all';state.filters.libraryTopics=[t.id];state.filters.libraryTopicLogic='any';$('#libraryTopicLogic').value='any';listLimit=70;save();openPage('library');return;}
       const topicGroup=e.target.closest('[data-topic-group]');
       if(topicGroup){const [t,flag]=topicGroup.dataset.topicGroup.split('|');setTopicGroup(t,flag==='on');return;}
       const wordDetail=e.target.closest('[data-word-detail]');
@@ -1004,6 +1022,8 @@
     for(const key of ['quiz','flash','library'])$('#'+key+'TopicLogic').addEventListener('change',e=>{state.filters[key+'TopicLogic']=e.target.value==='all'?'all':'any';save();if(key==='quiz')renderQuizAvailability();if(key==='flash')startFlash();if(key==='library'){listLimit=70;renderLibrary();}});
     $('#settingsTopicSearch').addEventListener('input',renderTopicSettings);
     $('#settingsTopicTier').addEventListener('change',renderTopicSettings);
+    $('#settingsTopicPos').addEventListener('change',renderTopicSettings);
+    for(const key of ['quiz','flash'])$('#'+key+'Tier').addEventListener('change',e=>{state.filters[key+'Tier']=e.target.value;save();if(key==='quiz')renderQuizAvailability();else startFlash();});
     $('#wordSort').addEventListener('change',()=>{listLimit=70;renderLibrary();});
     $('#wordMastery').addEventListener('change',()=>{listLimit=70;renderLibrary();});
     ['rankPos','rankTier','rankSort'].forEach(id=>$('#'+id).addEventListener('change',()=>{rankLimit=65;renderRanking();}));

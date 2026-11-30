@@ -1,4 +1,4 @@
-BAÚ DE VOCABULÁRIO — V2.3.1
+BAÚ DE VOCABULÁRIO — V2.4
 ===========================
 Aplicativo independente em HTML + CSS + JavaScript puro.
 Funciona inteiramente offline; não precisa instalar nada ou usar servidor.
@@ -7,18 +7,19 @@ COMEÇAR
 1. Extraia o ZIP para uma pasta do computador.
 2. Abra index.html com Chrome, Edge ou Firefox.
 3. No menu "Configurações", ative/desative classes, frequências ou assuntos.
-4. Em "Praticar", escolha a classe "Somente substantivos" e um ou vários assuntos.
+4. Em "Praticar", escolha a classe, a frequência e um ou vários assuntos.
 5. Em "Placar de palavras", acompanhe seus acertos, erros e domínio.
 
 PARA QUEM PREFERE UM ARQUIVO SÓ
-Há uma edição separada chamada Bau_de_Vocabulario_V2_3_1_UNICO.html.
+Há uma edição separada chamada Bau_de_Vocabulario_V2_4_UNICO.html.
 Ela funciona sem os demais arquivos. Não extraia nada: basta abrir.
 
 BANCO DE PALAVRAS
 * 1.406 adjetivos, 902 advérbios (preservados da V1).
 * 4.137 substantivos distintos, organizados em 94 assuntos.
 * Total: 6.445 palavras distintas por classe gramatical.
-* Os substantivos podem estar em mais de um assunto; o placar não duplica.
+* 43 assuntos de adjetivos e 31 de advérbios, além dos 94 de substantivos (168 no total).
+* Todas as palavras estão em pelo menos um assunto; múltiplos assuntos não duplicam o placar.
 * As faixas comum/intermediária/avançada são estimativas pedagógicas,
   NÃO uma medição estatística exata da frequência real de uso.
 * Algumas palavras têm vários sentidos. Os sinônimos cadastrados são aceitos,
@@ -124,7 +125,7 @@ NOVIDADES V2.3
   esclarecidas no feedback, para não atribuir domínio a outro vocábulo.
 - Backups antigos da V1, V2.0, V2.1 e V2.2 continuam compatíveis.
 
-NOVIDADE V2.3.1 — SINÔNIMOS NO FEEDBACK PT → EN
+NOVIDADE V2.4 — SINÔNIMOS NO FEEDBACK PT → EN
 * Após verificar uma resposta, inclusive incorreta, o quiz mostra os demais
   termos ingleses cadastrados para a tradução portuguesa perguntada, na
   mesma classe gramatical, sem limite arbitrário de seis termos.
@@ -133,3 +134,14 @@ NOVIDADE V2.3.1 — SINÔNIMOS NO FEEDBACK PT → EN
 * Nas perguntas com pista de forma específica, somente a forma solicitada
   vale para o placar, mas as outras traduções são exibidas para estudo.
 * Mesma chave de armazenamento e mesmo formato de backup da V2.3.
+
+
+NOVIDADES V2.4
+- Filtros temáticos por classe em Praticar, Flashcards, Meu vocabulário e Configurações.
+- Filtro de frequência combinado com tema, inclusive nos quizzes e flashcards.
+- Configurações: ativação/desativação por assunto e faixa; Ver palavras abre a lista filtrada.
+- As seleções são lembradas por classe: mudar a classe mostra somente os seus assuntos; Todas as classes reúne as seleções. A lógica E exige que a mesma palavra pertença a todos os temas, por isso temas de classes distintas não têm interseção. Limpar seleção limpa os temas da classe visível.
+- Ordenação: pelo menos um adjetivo deve corresponder ao tema/faixa; os demais complementam a frase e respeitam Só os ativos/Todos da coleção. O modo misturado com filtro temático ou de frequência não inclui ordenação.
+- A classificação semântica é pedagógica e pode ser refinada; não altera os IDs, traduções ou frequências anteriores.
+- assuntos.js contém os novos grupos editáveis.
+- Exporte um backup antes de migrar. Importação mantém IDs originais e reconhece novos filtros.

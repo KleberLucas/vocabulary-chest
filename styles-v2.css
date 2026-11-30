@@ -175,3 +175,7 @@ body.light .scope-option input:checked+span{background:#f0edff}
 .feedback-alternatives-terms{display:flex;flex-wrap:wrap;gap:6px}
 .feedback-alternatives-terms span{display:inline-block;padding:4px 9px;border:1px solid var(--border);border-radius:8px;background:var(--panel2);color:var(--text);font-size:13px;font-weight:600;overflow-wrap:anywhere;max-width:100%}
 .feedback-alternatives-note{margin-top:7px;font-size:11px;color:var(--text);opacity:.85}
+/* V2.4: temas separados por classe gramatical. */
+.topic-class-heading{flex:0 0 100%;font-weight:700;letter-spacing:.045em;font-size:11px;color:var(--muted,#8296a8);padding:9px 3px 3px;border-bottom:1px solid var(--border,rgba(130,150,170,.25));}
+.topic-settings-heading{grid-column:1/-1;display:flex;align-items:baseline;gap:12px;padding:12px 4px 4px;border-bottom:1px solid var(--border,rgba(130,150,170,.25));}
+.topic-settings-heading span{font-size:12px;opacity:.7}.topic-tier-field{margin:13px 0;max-width:370px}.topic-tier-field select{width:100%}.topic-setting-actions{flex-wrap:wrap}.topic-setting-actions .mini-btn{white-space:normal}.topic-setting-toolbar select{max-width:100%}
