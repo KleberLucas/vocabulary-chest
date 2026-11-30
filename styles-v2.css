@@ -168,3 +168,10 @@ body.light .topic-setting-card{background:#fff}
 #quizScopeHelp{display:block;margin-top:12px;font-size:10px;line-height:1.6;color:var(--muted)}
 body.light .scope-option input:checked+span{background:#f0edff}
 @media(max-width:510px){.quiz-scope-head{align-items:flex-start;flex-direction:column}.scope-option{min-width:100%}}
+
+/* V2.3.1 — equivalências em inglês, reveladas somente após responder. */
+.feedback-alternatives{margin-top:14px;padding-top:12px;border-top:1px solid var(--border);color:var(--text)}
+.feedback-alternatives-title{font-size:13px;font-weight:700;margin-bottom:8px}
+.feedback-alternatives-terms{display:flex;flex-wrap:wrap;gap:6px}
+.feedback-alternatives-terms span{display:inline-block;padding:4px 9px;border:1px solid var(--border);border-radius:8px;background:var(--panel2);color:var(--text);font-size:13px;font-weight:600;overflow-wrap:anywhere;max-width:100%}
+.feedback-alternatives-note{margin-top:7px;font-size:11px;color:var(--text);opacity:.85}

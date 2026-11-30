@@ -1,4 +1,4 @@
-/* Baú de Vocabulário V2.3 — aplicativo 100% client-side, sem bibliotecas e sem rede. */
+/* Baú de Vocabulário V2.3.1 — aplicativo 100% client-side, sem bibliotecas e sem rede. */
 (() => {
   'use strict';
   const TIER_LABEL = { common: 'Comum', intermediate: 'Intermediária', rare: 'Avançada' };
@@ -631,14 +631,23 @@
     const answer = selectedResponse();
     if (!answer) { toast('Responda primeiro para verificar.', true); return; }
     if (q.type === 'order' && q.orderAnswer.length !== q.puzzle.adjectives.length) { toast('Posicione todas as palavras antes de verificar.', true); return; }
-    let correct = false, expected = '', detail = '';
+    let correct = false, expected = '', detail = '', alternatives = [], specificForm = false;
     if (q.type === 'write-en') {
-      const allAccepted = new Set([normalize(q.word.en), ...[...(byPTAny.get(`${q.word.pos}:${normalize(q.ptCue||q.word.pt[0])}`)||[])].map(normalize)]);
-      const expectedEN = session.exhaustive && q.exactTarget ? new Set([normalize(q.word.en)]) : allAccepted;
+      // Mostra equivalências da tradução realmente perguntada, inclusive fora
+      // da seleção ativa. Isso NÃO altera a fila, a ativação ou a pontuação.
+      const forms = new Map();
+      for (const en of [q.word.en, ...(byPTAny.get(`${q.word.pos}:${normalize(q.ptCue||q.word.pt[0])}`)||[])]) {
+        const key = normalize(en);
+        if (key && !forms.has(key)) forms.set(key,en);
+      }
+      const allAccepted = new Set(forms.keys());
+      specificForm = session.exhaustive && q.exactTarget;
+      const expectedEN = specificForm ? new Set([normalize(q.word.en)]) : allAccepted;
       correct = expectedEN.has(normalize(answer));
       expected = q.word.en;
-      if (q.exactTarget && !correct && allAccepted.has(normalize(answer))) detail = `“${answer}” também é uma tradução possível, mas esta pergunta pediu especificamente “${q.word.en}”. O placar desta palavra só aumenta quando você escreve a forma solicitada.`;
-      else if (!q.exactTarget && allAccepted.size > 1) detail = `Também aceitos por equivalência no banco: ${[...allAccepted].filter(s=>s!==normalize(q.word.en)).slice(0,6).join(', ')}.`;
+      const reference = correct && !specificForm ? normalize(answer) : normalize(expected);
+      alternatives = [...forms].filter(([key])=>key!==reference).map(([,en])=>en).sort((a,b)=>a.localeCompare(b,'en'));
+      if (specificForm && !correct && allAccepted.has(normalize(answer))) detail = `“${answer}” também é uma tradução possível, mas esta pergunta pediu especificamente “${q.word.en}”. O placar desta palavra só aumenta quando você escreve a forma solicitada.`;
     } else if (q.type === 'write-pt') {
       correct = normalizedPT.get(q.word.id).has(normalize(answer));
       expected = q.word.pt.join(' · ');
@@ -663,6 +672,27 @@
     const yourAnswer = q.type === 'order' ? q.orderAnswer.join(' ') : (q.type.includes('choice') && q.options ? (q.options.find(x=>x.id===answer)?.[q.type==='choice-en'?'en':'pt'] ?? '') : answer);
     const yourAnswerStr = Array.isArray(yourAnswer)?yourAnswer[0]:yourAnswer;
     feedback.innerHTML = `<strong>${correct?'✓ Resposta correta!':'✕ Vamos reforçar essa palavra.'}</strong>${correct?'Excelente! Você recuperou a resposta.':`Resposta esperada: <b>${escapeHTML(expected)}</b>.`}${!correct&&yourAnswerStr?`<div class="example">Sua resposta: ${escapeHTML(yourAnswerStr)}</div>`:''}${detail?`<div class="example">${escapeHTML(detail)}</div>`:''}${q.word?`<div class="example">${escapeHTML(q.word.en)} = ${escapeHTML(q.word.pt.slice(0,4).join('; '))}</div>`:''}`;
+    if (alternatives.length) {
+      const block = document.createElement('div');
+      block.className = 'feedback-alternatives';
+      const title = document.createElement('div');
+      title.className = 'feedback-alternatives-title';
+      title.textContent = 'Também válidos para esta tradução';
+      const terms = document.createElement('div');
+      terms.className = 'feedback-alternatives-terms';
+      for (const en of alternatives) {
+        const chip = document.createElement('span');
+        chip.textContent = en;
+        terms.append(chip);
+      }
+      const help = document.createElement('div');
+      help.className = 'feedback-alternatives-note';
+      help.textContent = specificForm
+        ? 'Equivalências cadastradas (podem variar conforme o contexto). Nesta pergunta, só a forma solicitada vale para o placar.'
+        : 'Equivalências aceitas pelo banco. O uso de cada termo pode variar conforme o contexto.';
+      block.append(title,terms,help);
+      feedback.append(block);
+    }
     feedback.classList.remove('hidden');
     if (q.type === 'order') renderOrder();
     else {
@@ -689,7 +719,7 @@
     }
     const csvCell = value => `"${String(value ?? '').replace(/"/g,'""')}"`;
     const rows = [
-      ['Baú de Vocabulário V2.3 — auditoria de cobertura completa'],
+      ['Baú de Vocabulário V2.3.1 — auditoria de cobertura completa'],
       ['Concluída em',report.finishedAt], ['Modo',report.mode], ['Classe',report.pos], ['Escopo',report.scope||'active'],
       ['Total apresentado',report.total], ['Palavras/desafios obrigatórios',report.baseCount ?? report.unique],
       ['Palavras-base diferentes apresentadas',report.unique], ['Revisões extras',report.extraCount||0],

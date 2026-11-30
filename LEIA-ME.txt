@@ -1,4 +1,4 @@
-BAÚ DE VOCABULÁRIO — V2.3
+BAÚ DE VOCABULÁRIO — V2.3.1
 ===========================
 Aplicativo independente em HTML + CSS + JavaScript puro.
 Funciona inteiramente offline; não precisa instalar nada ou usar servidor.
@@ -11,7 +11,7 @@ COMEÇAR
 5. Em "Placar de palavras", acompanhe seus acertos, erros e domínio.
 
 PARA QUEM PREFERE UM ARQUIVO SÓ
-Há uma edição separada chamada Bau_de_Vocabulario_V2_3_UNICO.html.
+Há uma edição separada chamada Bau_de_Vocabulario_V2_3_1_UNICO.html.
 Ela funciona sem os demais arquivos. Não extraia nada: basta abrir.
 
 BANCO DE PALAVRAS
@@ -123,3 +123,13 @@ NOVIDADES V2.3
   forma aumenta o placar daquela palavra; outras traduções válidas são
   esclarecidas no feedback, para não atribuir domínio a outro vocábulo.
 - Backups antigos da V1, V2.0, V2.1 e V2.2 continuam compatíveis.
+
+NOVIDADE V2.3.1 — SINÔNIMOS NO FEEDBACK PT → EN
+* Após verificar uma resposta, inclusive incorreta, o quiz mostra os demais
+  termos ingleses cadastrados para a tradução portuguesa perguntada, na
+  mesma classe gramatical, sem limite arbitrário de seis termos.
+* A lista inclui equivalências fora do recorte ativo; não altera filtros,
+  fila, cobertura, placar ou ativações. Termos podem depender do contexto.
+* Nas perguntas com pista de forma específica, somente a forma solicitada
+  vale para o placar, mas as outras traduções são exibidas para estudo.
+* Mesma chave de armazenamento e mesmo formato de backup da V2.3.
