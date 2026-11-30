@@ -152,3 +152,19 @@ body.light .topic-setting-card{background:#fff}
 .results-actions [data-export-session]{border-color:#62d5b477;color:var(--mint);font-weight:750}
 .coverage-finish{display:flex;flex-direction:column;gap:7px}
 .coverage-finish span{display:block}
+
+/* V2.3 — escopo da prática, independente da ativação do vocabulário */
+.quiz-scope-field{margin:18px 0 20px;border:1px solid var(--border);background:linear-gradient(115deg,rgba(154,134,236,.085),rgba(86,193,164,.055));border-radius:15px;padding:17px 18px}
+.quiz-scope-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:13px}
+.quiz-scope-head strong{font-size:13px;color:var(--text)}
+.quiz-scope-head span{font-size:10px;color:var(--muted)}
+.scope-options{display:flex;flex-wrap:wrap;gap:10px}
+.scope-option{flex:1;min-width:145px;position:relative;cursor:pointer}
+.scope-option input{position:absolute;opacity:0;width:1px;height:1px}
+.scope-option span{display:flex;justify-content:center;align-items:center;min-height:42px;padding:11px 16px;border:1px solid var(--border);border-radius:11px;background:var(--panel);font-size:12px;font-weight:800;color:var(--sub);transition:.2s}
+.scope-option:hover span{border-color:var(--purple);color:var(--text)}
+.scope-option input:checked+span{background:rgba(171,151,244,.15);border-color:var(--purple);color:var(--text);box-shadow:inset 0 0 0 1px rgba(171,151,244,.14)}
+.scope-option input:focus-visible+span{outline:3px solid var(--purple);outline-offset:2px}
+#quizScopeHelp{display:block;margin-top:12px;font-size:10px;line-height:1.6;color:var(--muted)}
+body.light .scope-option input:checked+span{background:#f0edff}
+@media(max-width:510px){.quiz-scope-head{align-items:flex-start;flex-direction:column}.scope-option{min-width:100%}}

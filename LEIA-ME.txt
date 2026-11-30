@@ -1,4 +1,4 @@
-BAÚ DE VOCABULÁRIO — V2.2
+BAÚ DE VOCABULÁRIO — V2.3
 ===========================
 Aplicativo independente em HTML + CSS + JavaScript puro.
 Funciona inteiramente offline; não precisa instalar nada ou usar servidor.
@@ -11,7 +11,7 @@ COMEÇAR
 5. Em "Placar de palavras", acompanhe seus acertos, erros e domínio.
 
 PARA QUEM PREFERE UM ARQUIVO SÓ
-Há uma edição separada chamada Bau_de_Vocabulario_V2_2_UNICO.html.
+Há uma edição separada chamada Bau_de_Vocabulario_V2_3_UNICO.html.
 Ela funciona sem os demais arquivos. Não extraia nada: basta abrir.
 
 BANCO DE PALAVRAS
@@ -38,9 +38,9 @@ COMBINANDO ASSUNTOS
 * "Qualquer tema (OU)" inclui palavras presentes em pelo menos um tema.
 * "Todos os temas (E)" restringe às palavras que pertencem a cada um dos
   temas marcados; pode resultar em zero palavras se não houver interseção.
-* Sem temas marcados, todos os substantivos ATIVOS entram no sorteio.
+* Sem temas marcados, entram todos os substantivos do escopo escolhido.
 * A mesma combinação de temas funciona na lista de vocabulário e flashcards.
-* Se um assunto tiver poucas palavras ativas, ative-o em Configurações.
+* Para treinar um assunto inteiro sem alterar ativações, use Todos da coleção.
 
 PLACAR / NÍVEIS DE DOMÍNIO
 * Acertos e erros por palavra são acumulados pelos quizzes.
@@ -79,10 +79,12 @@ OBS.: A síntese de voz usa os recursos do navegador e pode depender das vozes
 instaladas no sistema operacional.
 
 NOVIDADE V2.1 — DURAÇÃO: TODAS AS PALAVRAS DA SELEÇÃO
-* Abra Praticar → Duração → Todas as palavras da seleção · sem repetir.
-* Ao iniciar, o programa fotografa a lista de palavras ATIVAS que respeitam
+* Abra Praticar → Duração → Da primeira à última palavra + revisões extras.
+* Ao iniciar, o programa fotografa as palavras do escopo escolhido que respeitam
   a classe escolhida e os assuntos dos substantivos (OU ou E).
-* A lista é embaralhada UMA vez, e cada entrada aparece UMA única vez.
+* A lista de palavras-base é embaralhada UMA vez, com uma pergunta por palavra.
+  Traduções equivalentes podem originar perguntas EXTRAS independentes, e
+  essas são contabilizadas separadamente.
 * Ao concluir a última pergunta, abre o resultado automaticamente após
   clicar em "Ver resultado", com porcentagem, cobertura e erros para revisão.
 * Na modalidade Misturado, cada palavra recebe um formato aleatório de
@@ -92,14 +94,32 @@ NOVIDADE V2.1 — DURAÇÃO: TODAS AS PALAVRAS DA SELEÇÃO
 * O total aparece no painel e pode chegar a milhares de perguntas;
   o recorte fica fixo durante a sessão e não é retomado após fechar a aba.
 * O placar e as revisões anteriores são preservados (mesma chave de dados V2).
-* V2.2: no modo completo a unicidade é pela grafia em inglês,
+* V2.3: no modo completo a unicidade é pela grafia em inglês,
   independente da classe (como "fast" adjetivo e "fast" advérbio).
 * As alternativas de múltipla escolha são DISTRAÇÕES e podem exibir
   termos de outras perguntas. Isso não equivale a repeti-las como alvo.
 * Nas perguntas PT → EN, palavras inglesas diferentes podem ter a mesma
-  tradução portuguesa; o alvo inglês continua aparecendo uma vez.
+  tradução portuguesa; cada alvo recebe uma pergunta-base e podem surgir
+  revisões extras sinalizadas para reforçar essas equivalências.
 * Ao concluir, baixe a auditoria CSV com a palavra-alvo de cada pergunta,
   na ordem exata em que apareceu. Também disponível em Configurações.
-* O JSON de backup da V2.2 preserva a última auditoria concluída.
+* O JSON de backup da V2.3 preserva a última auditoria concluída.
 * Desafios de ordenação são contados por COMBINAÇÃO; um mesmo adjetivo
   pode constar em diferentes combinações, mas a mesma combinação não repete.
+
+
+NOVIDADES V2.3
+
+- Praticar > Palavras desta sessão: Só os ativos / Todos da coleção.
+  A escolha altera apenas o quiz, sem mudar ativações e sem apagar o histórico.
+  Respeita os filtros de assuntos e o modo OU/E.
+- Duração completa: cria uma fila de palavras obrigatórias, uma por grafia
+  inglesa selecionada; as equivalências de tradução PT->EN produzem revisões
+  extras e nunca ocupam vagas da fila obrigatória.
+- O total de perguntas pode superar o número de palavras selecionadas.
+  O resultado e o CSV distinguem palavras-base e perguntas extras.
+- Em tradução PT->EN no modo completo, quando há sinônimos possíveis,
+  a pergunta dá a inicial e o comprimento da forma esperada. Só essa
+  forma aumenta o placar daquela palavra; outras traduções válidas são
+  esclarecidas no feedback, para não atribuir domínio a outro vocábulo.
+- Backups antigos da V1, V2.0, V2.1 e V2.2 continuam compatíveis.
