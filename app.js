@@ -1,4 +1,4 @@
-/* Baú de Vocabulário V2.4 — aplicativo 100% client-side, sem bibliotecas e sem rede. */
+/* Baú de Vocabulário V2.4.1 — aplicativo 100% client-side, sem bibliotecas e sem rede. */
 (() => {
   'use strict';
   const TIER_LABEL = { common: 'Comum', intermediate: 'Intermediária', rare: 'Avançada' };
@@ -215,8 +215,8 @@
     while (state.daily[simpleDate(d)] > 0) { count++; d.setDate(d.getDate() - 1); if (count > 3650) break; }
     return count;
   }
-  function noteAnswer(question, correct) {
-    const ids = question.type === 'order' ? question.puzzle.adjectives.map(a=>`adjective:${a.toLowerCase()}`) : [question.word.id];
+  function noteAnswer(question, correct, creditedWord = question.word) {
+    const ids = question.type === 'order' ? question.puzzle.adjectives.map(a=>`adjective:${a.toLowerCase()}`) : [creditedWord.id];
     const timestamp=Date.now();
     for(const id of ids) {
       const old=state.stats[id]||{correct:0,wrong:0};
@@ -548,12 +548,11 @@
     const key = `${word.pos}:${normalize(cue)}`;
     const repeated = session.usedPortugueseCues.has(key);
     session.usedPortugueseCues.add(key);
-    // Uma tradução como “pai” aceita father/dad. Para medir domínio da
-    // palavra-alvo sem crédito falso, diferenciamos a forma solicitada.
+    // A pista incentiva variedade, mas não restringe respostas PT → EN.
     const equivalents = byPTAny.get(key) || new Set();
     const exact = equivalents.size>1 || question.kind==='synonym-extra';
-    const clue = exact ? ` Para esta pergunta, use a forma com ${word.en.replace(/\s/g,'').length} letras que começa com “${word.en[0].toUpperCase()}”.` : '';
-    const intro = question.kind==='synonym-extra' ? 'Revisão extra de sinônimos. ' : repeated ? 'Tradução já vista; agora pratique outra forma. ' : '';
+    const clue = exact ? ` Dica opcional: experimente a forma com ${word.en.replace(/\s/g,'').length} letras que começa com “${word.en[0].toUpperCase()}”.` : '';
+    const intro = question.kind==='synonym-extra' ? 'Revisão extra de sinônimos. ' : repeated ? 'Tradução já vista; tente outra forma se quiser. ' : '';
     return {text:cue,hint:intro+clue,exact};
   }
   function nextQuestion() {
@@ -579,8 +578,8 @@
     const w = q.word;
     if (w && (q.type==='write-en' || q.type==='choice-en')) { const cue=portugueseCue(q); q.ptCue=cue.text; q.ptHint=cue.hint; q.exactTarget=cue.exact; if(session.exhaustive)session.trail[session.trail.length-1].ptCue=cue.text; }
     if (q.type === 'write-en') {
-      $('#questionPrompt').textContent = q.kind==='synonym-extra' ? `Revisão extra: outra forma de dizer “${q.ptCue}” em inglês?` : `Como se diz “${q.ptCue}” em inglês?`;
-      $('#questionHelp').textContent = q.exactTarget ? `Para validar o domínio desta palavra, use exatamente a forma indicada. ${q.ptHint}` : `Digite a tradução do ${POS_LABEL[w.pos].toLowerCase()}. Sinônimos equivalentes do banco podem ser aceitos. ${q.ptHint}`;
+      $('#questionPrompt').textContent = q.kind==='synonym-extra' ? `Revisão extra: como se diz “${q.ptCue}” em inglês?` : `Como se diz “${q.ptCue}” em inglês?`;
+      $('#questionHelp').textContent = `Digite a tradução do ${POS_LABEL[w.pos].toLowerCase()}. Todas as traduções cadastradas para este significado são aceitas. ${q.ptHint}`;
       $('#questionBody').innerHTML = `<input id="answerInput" type="text" class="write-input" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Sua resposta em inglês..." aria-label="Resposta em inglês" />`;
       $('#answerInput').focus();
     } else if (q.type === 'write-pt') {
@@ -599,7 +598,7 @@
         const label = normalize(toEN?other.en:other.pt[0]);
         if (usedLabels.has(label)) continue;
         // Evite alternativas que compartilhem um significado cadastrado.
-        if (toEN && normalizedPT.get(other.id).has(normalize(w.pt[0]))) continue;
+        if (toEN && normalizedPT.get(other.id).has(normalize(q.ptCue))) continue;
         if (!toEN && normalizedPT.get(w.id).has(normalize(other.pt[0]))) continue;
         usedLabels.add(label); options.push(other);
       }
@@ -645,23 +644,25 @@
     const answer = selectedResponse();
     if (!answer) { toast('Responda primeiro para verificar.', true); return; }
     if (q.type === 'order' && q.orderAnswer.length !== q.puzzle.adjectives.length) { toast('Posicione todas as palavras antes de verificar.', true); return; }
-    let correct = false, expected = '', detail = '', alternatives = [], specificForm = false;
+    let correct = false, expected = '', detail = '', alternatives = [], creditedWord = q.word;
     if (q.type === 'write-en') {
-      // Mostra equivalências da tradução realmente perguntada, inclusive fora
-      // da seleção ativa. Isso NÃO altera a fila, a ativação ou a pontuação.
+      // Aceita toda equivalência cadastrada para a pista PT exibida e a
+      // classe da questão, inclusive palavras inativas ou fora do assunto.
       const forms = new Map();
       for (const en of [q.word.en, ...(byPTAny.get(`${q.word.pos}:${normalize(q.ptCue||q.word.pt[0])}`)||[])]) {
         const key = normalize(en);
         if (key && !forms.has(key)) forms.set(key,en);
       }
-      const allAccepted = new Set(forms.keys());
-      specificForm = session.exhaustive && q.exactTarget;
-      const expectedEN = specificForm ? new Set([normalize(q.word.en)]) : allAccepted;
-      correct = expectedEN.has(normalize(answer));
+      const typed = normalize(answer);
+      correct = forms.has(typed);
       expected = q.word.en;
-      const reference = correct && !specificForm ? normalize(answer) : normalize(expected);
+      const reference = correct ? typed : normalize(expected);
       alternatives = [...forms].filter(([key])=>key!==reference).map(([,en])=>en).sort((a,b)=>a.localeCompare(b,'en'));
-      if (specificForm && !correct && allAccepted.has(normalize(answer))) detail = `“${answer}” também é uma tradução possível, mas esta pergunta pediu especificamente “${q.word.en}”. O placar desta palavra só aumenta quando você escreve a forma solicitada.`;
+      if (correct) {
+        const actual = forms.get(typed);
+        creditedWord = wordMap.get(`${q.word.pos}:${actual}`) || q.word;
+        if (creditedWord.id !== q.word.id) detail = `“${creditedWord.en}” é uma tradução válida. A dica sugeria “${q.word.en}”, mas não era obrigatória. O acerto foi registrado para “${creditedWord.en}”.`;
+      }
     } else if (q.type === 'write-pt') {
       correct = normalizedPT.get(q.word.id).has(normalize(answer));
       expected = q.word.pt.join(' · ');
@@ -677,15 +678,22 @@
       expected = q.puzzle.adjectives.join(' ') + ' ' + q.puzzle.noun;
       detail = 'Essa é a ordem didática preferida; o uso real admite algumas variações conforme o contexto e o sentido.';
     }
-    noteAnswer(q, correct);
+    noteAnswer(q, correct, creditedWord);
     session.correct += correct ? 1 : 0;
-    if (session.exhaustive && session.trail.length) session.trail[session.trail.length-1].correct = correct;
+    if (session.exhaustive && session.trail.length) {
+      const record = session.trail[session.trail.length-1];
+      record.correct = correct;
+      if (q.type === 'write-en') {
+        record.response = answer;
+        record.creditedEn = correct ? creditedWord.en : '';
+      }
+    }
     session.answered = true;
     const feedback = $('#feedback');
     feedback.classList.toggle('error', !correct);
     const yourAnswer = q.type === 'order' ? q.orderAnswer.join(' ') : (q.type.includes('choice') && q.options ? (q.options.find(x=>x.id===answer)?.[q.type==='choice-en'?'en':'pt'] ?? '') : answer);
     const yourAnswerStr = Array.isArray(yourAnswer)?yourAnswer[0]:yourAnswer;
-    feedback.innerHTML = `<strong>${correct?'✓ Resposta correta!':'✕ Vamos reforçar essa palavra.'}</strong>${correct?'Excelente! Você recuperou a resposta.':`Resposta esperada: <b>${escapeHTML(expected)}</b>.`}${!correct&&yourAnswerStr?`<div class="example">Sua resposta: ${escapeHTML(yourAnswerStr)}</div>`:''}${detail?`<div class="example">${escapeHTML(detail)}</div>`:''}${q.word?`<div class="example">${escapeHTML(q.word.en)} = ${escapeHTML(q.word.pt.slice(0,4).join('; '))}</div>`:''}`;
+    feedback.innerHTML = `<strong>${correct?'✓ Resposta correta!':'✕ Vamos reforçar essa palavra.'}</strong>${correct?'Excelente! Você recuperou a resposta.':`Resposta esperada: <b>${escapeHTML(expected)}</b>.`}${!correct&&yourAnswerStr?`<div class="example">Sua resposta: ${escapeHTML(yourAnswerStr)}</div>`:''}${detail?`<div class="example">${escapeHTML(detail)}</div>`:''}${creditedWord?`<div class="example">${escapeHTML(creditedWord.en)} = ${escapeHTML(creditedWord.pt.slice(0,4).join('; '))}</div>`:''}`;
     if (alternatives.length) {
       const block = document.createElement('div');
       block.className = 'feedback-alternatives';
@@ -701,9 +709,7 @@
       }
       const help = document.createElement('div');
       help.className = 'feedback-alternatives-note';
-      help.textContent = specificForm
-        ? 'Equivalências cadastradas (podem variar conforme o contexto). Nesta pergunta, só a forma solicitada vale para o placar.'
-        : 'Equivalências aceitas pelo banco. O uso de cada termo pode variar conforme o contexto.';
+      help.textContent = 'Equivalências aceitas pelo banco. O uso de cada termo pode variar conforme o contexto. O acerto é registrado para a palavra digitada.';
       block.append(title,terms,help);
       feedback.append(block);
     }
@@ -733,19 +739,19 @@
     }
     const csvCell = value => `"${String(value ?? '').replace(/"/g,'""')}"`;
     const rows = [
-      ['Baú de Vocabulário V2.4 — auditoria de cobertura completa'],
+      ['Baú de Vocabulário V2.4.1 — auditoria de cobertura completa'],
       ['Concluída em',report.finishedAt], ['Modo',report.mode], ['Classe',report.pos], ['Escopo',report.scope||'active'],
       ['Total apresentado',report.total], ['Palavras/desafios obrigatórios',report.baseCount ?? report.unique],
       ['Palavras-base diferentes apresentadas',report.unique], ['Revisões extras',report.extraCount||0],
       ['Repetições indevidas nas perguntas-base',report.repeated],
       ['Homógrafos consolidados entre classes',report.duplicatesConsolidated],
-      [], ['Número','Tipo de participação','Palavra-alvo em inglês','Tradução perguntada','Classe','Tipo de questão','Resultado']
+      [], ['Número','Tipo de participação','Palavra-alvo em inglês','Tradução perguntada','Classe','Tipo de questão','Resultado','Resposta digitada (PT → EN)','Palavra que recebeu o acerto']
     ];
-    for (const item of report.records) rows.push([item.number,item.kind==='synonym-extra'?'Revisão extra':'Palavra obrigatória',item.en,item.ptCue||'',POS_LABEL[item.pos]||item.pos,item.type,item.correct===true?'Acerto':item.correct===false?'Erro':'Não respondida']);
+    for (const item of report.records) rows.push([item.number,item.kind==='synonym-extra'?'Revisão extra':'Palavra obrigatória',item.en,item.ptCue||'',POS_LABEL[item.pos]||item.pos,item.type,item.correct===true?'Acerto':item.correct===false?'Erro':'Não respondida',item.response||'',item.creditedEn||'']);
     const csv = '\uFEFF'+rows.map(row=>row.map(csvCell).join(';')).join('\r\n');
     const link = document.createElement('a');
     const url = URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
-    link.href=url; link.download=`bau-vocabulario-v23-auditoria-${simpleDate()}.csv`;
+    link.href=url; link.download=`bau-vocabulario-v241-auditoria-${simpleDate()}.csv`;
     document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
     toast('Relatório de cobertura exportado.');
   }
@@ -763,7 +769,7 @@
       state.lastQuizAudit = {
         finishedAt:new Date().toISOString(),mode:session.mode,pos:session.pos,scope:session.scope,
         total:n,unique,repeated,baseCount:session.baseCount,extraCount,duplicatesConsolidated,
-        records:session.trail.map(({number,en,ptCue,pos,type,kind,correct})=>({number,en,ptCue,pos,type,kind,correct}))
+        records:session.trail.map(({number,en,ptCue,pos,type,kind,correct,response,creditedEn})=>({number,en,ptCue,pos,type,kind,correct,response,creditedEn}))
       };
       save();
     }
@@ -910,7 +916,7 @@
     if (data.lastQuizAudit && Array.isArray(data.lastQuizAudit.records)) {
       const r = data.lastQuizAudit;
       const records = r.records.slice(0,Math.min(30000,words.length*4)).filter(x=>x && Number.isInteger(x.number) && x.number>0 && typeof x.en==='string' && x.en.length<130 && typeof x.pos==='string' && typeof x.type==='string' && (x.correct===true||x.correct===false||x.correct===null))
-        .map(x=>({number:x.number,en:x.en,pos:x.pos,type:x.type,correct:x.correct,kind:x.kind==='synonym-extra'?'synonym-extra':'base',ptCue:typeof x.ptCue==='string'?x.ptCue.slice(0,150):''}));
+        .map(x=>({number:x.number,en:x.en,pos:x.pos,type:x.type,correct:x.correct,kind:x.kind==='synonym-extra'?'synonym-extra':'base',ptCue:typeof x.ptCue==='string'?x.ptCue.slice(0,150):'',response:typeof x.response==='string'?x.response.slice(0,500):undefined,creditedEn:typeof x.creditedEn==='string'?x.creditedEn.slice(0,130):undefined}));
       next.lastQuizAudit={finishedAt:String(r.finishedAt||''),mode:String(r.mode||''),pos:String(r.pos||''),scope:r.scope==='all'?'all':'active',total:records.length,unique:Number(r.unique)||0,repeated:Number(r.repeated)||0,baseCount:Number(r.baseCount)||Number(r.unique)||0,extraCount:Number(r.extraCount)||0,duplicatesConsolidated:Number(r.duplicatesConsolidated)||0,records};
     }
     next.theme = data.theme === 'light' ? 'light' : 'dark';

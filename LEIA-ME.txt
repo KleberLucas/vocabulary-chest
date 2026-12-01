@@ -1,4 +1,4 @@
-BAÚ DE VOCABULÁRIO — V2.4
+BAÚ DE VOCABULÁRIO — V2.4.1
 ===========================
 Aplicativo independente em HTML + CSS + JavaScript puro.
 Funciona inteiramente offline; não precisa instalar nada ou usar servidor.
@@ -120,9 +120,8 @@ NOVIDADES V2.3
 - O total de perguntas pode superar o número de palavras selecionadas.
   O resultado e o CSV distinguem palavras-base e perguntas extras.
 - Em tradução PT->EN no modo completo, quando há sinônimos possíveis,
-  a pergunta dá a inicial e o comprimento da forma esperada. Só essa
-  forma aumenta o placar daquela palavra; outras traduções válidas são
-  esclarecidas no feedback, para não atribuir domínio a outro vocábulo.
+  a pergunta dá a inicial e o comprimento da forma esperada. Na V2.4.1 a dica é opcional: todas as traduções válidas são aceitas,
+  com crédito para a palavra digitada.
 - Backups antigos da V1, V2.0, V2.1 e V2.2 continuam compatíveis.
 
 NOVIDADE V2.4 — SINÔNIMOS NO FEEDBACK PT → EN
@@ -131,8 +130,8 @@ NOVIDADE V2.4 — SINÔNIMOS NO FEEDBACK PT → EN
   mesma classe gramatical, sem limite arbitrário de seis termos.
 * A lista inclui equivalências fora do recorte ativo; não altera filtros,
   fila, cobertura, placar ou ativações. Termos podem depender do contexto.
-* Nas perguntas com pista de forma específica, somente a forma solicitada
-  vale para o placar, mas as outras traduções são exibidas para estudo.
+* Na V2.4.1 as pistas de forma são sugestões; as demais traduções
+  válidas também contam como acerto da palavra realmente digitada.
 * Mesma chave de armazenamento e mesmo formato de backup da V2.3.
 
 
@@ -145,3 +144,16 @@ NOVIDADES V2.4
 - A classificação semântica é pedagógica e pode ser refinada; não altera os IDs, traduções ou frequências anteriores.
 - assuntos.js contém os novos grupos editáveis.
 - Exporte um backup antes de migrar. Importação mantém IDs originais e reconhece novos filtros.
+
+NOVIDADES V2.4.1
+- PT → EN: todas as equivalências cadastradas para a tradução exibida e
+  a classe gramatical são aceitas, mesmo se a dica sugerir outra forma.
+- O placar credita exclusivamente a palavra digitada quando correta.
+  Um sinônimo válido não gera erro nem acerto para o alvo sugerido.
+- A fila obrigatória e as revisões extras não mudam. A cobertura mede
+  palavras-alvo apresentadas, não a produção de cada grafia.
+- Auditoria CSV registra a resposta digitada e a palavra creditada.
+  Os campos novos são opcionais e preservados ao importar backups.
+- Na múltipla escolha, exclui distrações que também sejam traduções
+  cadastradas para a pista PT efetivamente exibida.
+- Nenhuma alteração ao banco de palavras, assuntos ou chave de armazenamento.
