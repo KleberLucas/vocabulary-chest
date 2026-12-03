@@ -1,4 +1,4 @@
-/* Baú de Vocabulário V2.4.1 — aplicativo 100% client-side, sem bibliotecas e sem rede. */
+/* Baú de Vocabulário V2.5 — aplicativo 100% client-side, sem bibliotecas e sem rede. */
 (() => {
   'use strict';
   const TIER_LABEL = { common: 'Comum', intermediate: 'Intermediária', rare: 'Avançada' };
@@ -20,6 +20,12 @@
   const shuffle = arr => { const a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const pick = a => a[Math.floor(Math.random() * a.length)];
   const fmt = v => Number(v || 0).toLocaleString('pt-BR');
+  const visual = window.BauVisual;
+  const imageMode = type => visual?.isMode(type) || false;
+  const imageOf = (w, topics=[],logic='any') => visual?.imageFor(w,topics,logic) || null;
+  const imagePercent = n => n.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+'%';
+  const imageIcon = '<svg class="coverage-image-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m4 17 5-5 4 4 3-3 5 5"/></svg>';
+  const imageProgress = (c,label) => `<div class="image-coverage-bar" role="progressbar" aria-label="${escapeHTML(label)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${c.percent}" aria-valuetext="${fmt(c.approved)} de ${fmt(c.total)} · ${imagePercent(c.percent)}"><span style="width:${c.percent}%"></span></div>`;
 
   // Um banco por classe e por faixa; preserva a ocorrência de menor dificuldade.
   const excluded = new Set([
@@ -164,6 +170,7 @@
   let toastTimer = null;
   let modalOnConfirm = null;
   let skipChipClickUntil = 0;
+  const trackingQuiz = () => session && (session.exhaustive || imageMode(session.mode));
 
   function save() {
     try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
@@ -187,7 +194,7 @@
   const topicMatch = (w, ids, logic='any') => !ids?.length || (logic==='all' ? ids.every(id=>w.topics.includes(id)) : ids.some(id=>w.topics.includes(id)));
   const selectedTopics = key => Array.isArray(state.filters[key+'Topics']) ? state.filters[key+'Topics'].filter(id=>topicById.has(id)) : [];
   const sectionPos = key => $('#'+({quiz:'quizPos',flash:'flashPos',library:'wordPos'}[key])).value;
-  const visibleTopics = key => TOPICS.filter(t=>(sectionPos(key)==='all'||t.pos===sectionPos(key)) && !(key==='quiz'&&$('#quizMode').value==='classify'&&t.pos==='noun'));
+  const visibleTopics = key => {const pos=sectionPos(key),classify=key==='quiz'&&$('#quizMode').value==='classify';return TOPICS.filter(t=>(pos==='all'||t.pos===pos)&&!(classify&&t.pos==='noun'));};
   const effectiveTopics = key => {const visible=new Set(visibleTopics(key).map(t=>t.id));return selectedTopics(key).filter(id=>visible.has(id));};
   const sessionTier = key => TIER_ORDER.includes(state.filters[key+'Tier'])?state.filters[key+'Tier']:'all';
   const topicLogic = key => state.filters[key+'TopicLogic']==='all' ? 'all' : 'any';
@@ -225,9 +232,16 @@
       st.currentStreak=correct?(Number(st.currentStreak)||0)+1:0;
       st.bestStreak=Math.max(Number(st.bestStreak)||0,st.currentStreak);
       st.lastAttempt=timestamp;
+      if (imageMode(question.type)) {
+        const field=correct?'visualCorrect':'visualWrong';
+        st[field]=(Number(st[field])||0)+1;
+        const modeField=question.type==='image-write'?'visualWrite':'visualChoice';
+        st[modeField+(correct?'Correct':'Wrong')]=(Number(st[modeField+(correct?'Correct':'Wrong')])||0)+1;
+        st.lastVisual=timestamp;
+      }
       if(correct)st.lastCorrect=timestamp;else st.lastWrong=timestamp;
       state.stats[id]=st;
-      state.history.push({id,correct,type:question.type,time:timestamp});
+      state.history.push({id,correct,type:question.type,time:timestamp,...(imageMode(question.type)?{presentedId:question.word.id,response:session?.selectedResponse||'',creditedId:correct?creditedWord.id:null,sense:question.image.sense}: {})});
     }
     if(state.history.length>5000)state.history=state.history.slice(-5000);
     const today=simpleDate();state.daily[today]=(Number(state.daily[today])||0)+1;
@@ -258,7 +272,7 @@
     if (currentPage === 'ranking') renderRanking();
     renderQuizAvailability();
   }
-  const labels = { home: 'Visão geral', quiz: 'Praticar', flash: 'Flashcards', library: 'Meu vocabulário', ranking:'Placar de palavras', stats: 'Estatísticas', settings: 'Configurações' };
+  const labels = { home: 'Visão geral', quiz: 'Praticar', flash: 'Flashcards', library: 'Meu vocabulário', ranking:'Placar de palavras', stats: 'Estatísticas', settings: 'Configurações', images:'Imagens e créditos' };
   function openPage(page) {
     if (!labels[page]) return;
     currentPage = page;
@@ -273,6 +287,7 @@
     else if (page === 'stats') renderStats();
     else if (page === 'ranking') renderRanking();
     else if (page === 'flash') startFlash();
+    else if (page === 'images') visual.renderCoverage();
     window.scrollTo({ top: 0, behavior: 'instant' });
   }
   function renderGlobal() {
@@ -303,7 +318,8 @@
     const place=$('#'+target+'TopicPicker');if(!place)return;
     const old=place.querySelector('details'),wasOpen=old?.open||false, search=old?.querySelector('input')?.value||'', scroll=old?.querySelector('.topic-grid')?.scrollTop||0;
     const chosen=effectiveTopics(target), available=visibleTopics(target), tier=target==='library'?$('#wordTier').value:sessionTier(target);
-    const count=t=>(topicWords.get(t.id)||[]).filter(w=>(tier==='all'||w.tier===tier)&&(target==='quiz'?quizScope()==='all'||active(w):target==='flash'?active(w):$('#wordState').value==='all'||active(w)===($('#wordState').value==='on'))).length;
+    const visibility=$('#wordState').value,allQuiz=quizScope()==='all';
+    const count=t=>(topicWords.get(t.id)||[]).filter(w=>(tier==='all'||w.tier===tier)&&(target==='quiz'?allQuiz||active(w):target==='flash'?active(w):visibility==='all'||active(w)===(visibility==='on'))).length;
     const sections=POS_ORDER.map(pos=>{const ts=available.filter(t=>t.pos===pos);if(!ts.length)return '';return `<div class="topic-class-heading">${POS_PLURAL[pos]} · ${ts.length} assuntos</div>${ts.map(t=>`<button class="topic-chip ${chosen.includes(t.id)?'selected':''}" type="button" aria-pressed="${chosen.includes(t.id)}" data-topic-toggle="${target}" data-topic="${t.id}"><span>${escapeHTML(t.label)}</span><small>${fmt(count(t))}</small></button>`).join('')}`;}).join('');
     place.innerHTML=`<details class="topic-picker" ${wasOpen?'open':''}><summary><span>▦ &nbsp; ${chosen.length?`${chosen.length} assunto${chosen.length!==1?'s':''} selecionado${chosen.length!==1?'s':''}`:'Todos os assuntos'} </span><span class="topic-picker-chevron">⌄</span></summary><div class="topic-picker-inner"><div class="topic-picker-tools"><input class="topic-search" data-topic-search="${target}" placeholder="Pesquisar entre ${available.length} assuntos..." aria-label="Pesquisar assuntos" type="search" value="${escapeHTML(search)}"><button type="button" class="mini-btn" data-topic-clear="${target}">Limpar seleção</button></div><div class="topic-grid">${sections}</div><small class="topic-hint">Os números mostram as palavras elegíveis por assunto. OU reúne temas; E exige todos os temas na mesma palavra (classes diferentes não têm interseção).</small></div></details>`;
     if(search)refreshPickerFilter(place.querySelector('input'));place.querySelector('.topic-grid').scrollTop=scroll;
@@ -319,7 +335,9 @@
     $('#libraryTotals').innerHTML=`<div class="library-pill"><strong>${fmt(words.length)}</strong> palavras no banco</div><div class="library-pill"><strong>${fmt(count)}</strong> ativas</div><div class="library-pill"><strong>${fmt(words.filter(w=>w.pos==='noun').length)}</strong> substantivos</div><div class="library-pill"><strong>${fmt(mastered())}</strong> dominadas</div>`;
     const query=normalize($('#wordSearch').value);
     const pos=$('#wordPos').value,tier=$('#wordTier').value,visibility=$('#wordState').value;
-    const match=words.filter(w=>(pos==='all'||w.pos===pos)&&(tier==='all'||w.tier===tier)&&(visibility==='all'||active(w)===(visibility==='on'))&&(!query||normalize(w.en).includes(query)||w.pt.some(t=>normalize(t).includes(query)))&&topicMatch(w,effectiveTopics('library'),topicLogic('library'))&&($('#wordMastery').value==='all'||masteryOf(w.id).key===$('#wordMastery').value));
+    const imageFilter=$('#wordImage').value,masteryFilter=$('#wordMastery').value,topics=effectiveTopics('library'),logic=topicLogic('library');
+    const listImage=w=>imageOf(w,topics,logic);
+    const match=words.filter(w=>(imageFilter==='all'||(imageFilter==='with'?!!listImage(w):w.pos==='noun'&&!listImage(w)))&&(pos==='all'||w.pos===pos)&&(tier==='all'||w.tier===tier)&&(visibility==='all'||active(w)===(visibility==='on'))&&(!query||normalize(w.en).includes(query)||w.pt.some(t=>normalize(t).includes(query)))&&topicMatch(w,topics,logic)&&(masteryFilter==='all'||masteryOf(w.id).key===masteryFilter));
     const sort=$('#wordSort').value;
     if(sort!=='frequency')match.sort((a,b)=>sortByScore(a,b,sort));
     const shown=match.slice(0,listLimit);
@@ -328,12 +346,14 @@
       const header=sort==='frequency'&&lastTier!==w.tier?`<div class="word-group-heading"><span>✦ &nbsp; ${TIER_LABEL[w.tier].toUpperCase()}</span><small>Faixa pedagógica aproximada</small></div>`:'';
       lastTier=w.tier;
       const st=statOf(w.id);
-      return header+`<div class="word-row v2-word-row"><div><div class="word-main"><strong class="word-name">${escapeHTML(w.en)}</strong><button type="button" class="word-sound" data-speak="${escapeHTML(w.id)}" aria-label="Ouvir ${escapeHTML(w.en)}">${icon('sound')}</button></div><div class="word-translation" title="${escapeHTML(w.pt.join('; '))}">${escapeHTML(w.pt.slice(0,3).join(' · '))}</div>${topicShort(w)}</div><div class="word-class"><span class="pill ${w.pos}">${POS_LABEL[w.pos]}</span></div><span class="pill ${w.tier}">${TIER_LABEL[w.tier]}</span><button class="score-cell" data-word-detail="${escapeHTML(w.id)}" title="Ver histórico detalhado"><strong class="correct-count">✓ ${fmt(st.correct)}</strong><span class="wrong-count">✕ ${fmt(st.wrong)}</span>${scoreChip(w)}</button><button class="toggle ${active(w)?'on':''}" type="button" data-word-toggle="${escapeHTML(w.id)}" role="switch" aria-checked="${active(w)}" aria-label="${active(w)?'Desativar':'Ativar'} ${escapeHTML(w.en)}"></button></div>`;
+      const hasImage=!!listImage(w), imageLabel=hasImage?'Com imagem disponível':'Sem imagem disponível';
+      const badge=w.pos!=='noun'?'':hasImage?`<button type="button" class="visual-badge word-image-state" data-word-detail="${escapeHTML(w.id)}" title="${imageLabel}" aria-label="${imageLabel}: ${escapeHTML(w.en)}. Ver imagem e histórico">${imageIcon}</button>`:`<span class="word-image-state no-image" role="img" title="${imageLabel}" aria-label="${imageLabel}: ${escapeHTML(w.en)}">${imageIcon}<span aria-hidden="true">−</span></span>`;
+      return header+`<div class="word-row v2-word-row"><div><div class="word-main"><strong class="word-name">${escapeHTML(w.en)}</strong>${badge}<button type="button" class="word-sound" data-speak="${escapeHTML(w.id)}" aria-label="Ouvir ${escapeHTML(w.en)}">${icon('sound')}</button></div><div class="word-translation" title="${escapeHTML(w.pt.join('; '))}">${escapeHTML(w.pt.slice(0,3).join(' · '))}</div>${topicShort(w)}</div><div class="word-class"><span class="pill ${w.pos}">${POS_LABEL[w.pos]}</span></div><span class="pill ${w.tier}">${TIER_LABEL[w.tier]}</span><button class="score-cell" data-word-detail="${escapeHTML(w.id)}" title="Ver histórico detalhado"><strong class="correct-count">✓ ${fmt(st.correct)}</strong><span class="wrong-count">✕ ${fmt(st.wrong)}</span>${scoreChip(w)}</button><button class="toggle ${active(w)?'on':''}" type="button" data-word-toggle="${escapeHTML(w.id)}" role="switch" aria-checked="${active(w)}" aria-label="${active(w)?'Desativar':'Ativar'} ${escapeHTML(w.en)}"></button></div>`;
     }).join(''):`<div class="empty-state"><h3>Nenhuma palavra encontrada</h3><p>Ajuste os filtros, a combinação de temas ou suas palavras ativas.</p></div>`;
     $('#wordListingCount').textContent=`Exibindo ${fmt(shown.length)} de ${fmt(match.length)} palavras`;
     $('#loadMoreWords').classList.toggle('hidden',match.length<=listLimit);
   }
-  const settingsMembers = topicId => (topicWords.get(topicId)||[]).filter(w=>$('#settingsTopicTier').value==='all'||w.tier===$('#settingsTopicTier').value);
+  const settingsMembers = topicId => {const tier=$('#settingsTopicTier').value;return (topicWords.get(topicId)||[]).filter(w=>tier==='all'||w.tier===tier);};
   function setTopicGroup(topicId,enabled) {
     const topic=topicById.get(topicId);if(!topic)return;
     const members=settingsMembers(topicId);members.forEach(w=>{state.overrides[w.id]=enabled;});
@@ -344,9 +364,12 @@
   function renderTopicSettings(){
     const needle=normalize($('#settingsTopicSearch').value),tier=$('#settingsTopicTier').value,pos=$('#settingsTopicPos').value;
     const available=TOPICS.filter(t=>(pos==='all'||t.pos===pos)&&settingsMembers(t.id).length&&normalize(t.label).includes(needle));
-    $('#topicSettings').innerHTML=available.length?POS_ORDER.map(p=>{const ts=available.filter(t=>t.pos===p);if(!ts.length)return '';return `<div class="topic-settings-heading"><strong>${POS_PLURAL[p]}</strong><span>${ts.length} assuntos</span></div>`+ts.map(t=>{
+    const coverage=visual.coverageFor(words,TOPICS), byTopic=new Map(coverage.categories.map(t=>[t.id,t]));
+    const summary=`<section class="noun-visual-summary" aria-label="Cobertura visual dos substantivos"><div class="noun-visual-summary-top"><h3>${imageIcon} Cobertura visual dos substantivos</h3><strong>${imagePercent(coverage.percent)}</strong></div><p><b>${fmt(coverage.approved)}</b> com imagem · <b>${fmt(coverage.missing)}</b> sem imagem · <b>${fmt(coverage.total)}</b> substantivos no total</p>${imageProgress(coverage,'Cobertura visual global dos substantivos')}<div class="noun-visual-summary-stats"><span><b>${fmt(coverage.categoriesWithImages)}/${fmt(coverage.categories.length)}</b> categorias com imagens</span><span><b>${fmt(coverage.categoriesAt85)}</b> com pelo menos 85%</span><span><b>${fmt(coverage.categoriesComplete)}</b> com cobertura integral</span></div></section>`;
+    $('#topicSettings').innerHTML=available.length?POS_ORDER.map(p=>{const ts=available.filter(t=>t.pos===p);if(!ts.length)return '';return `<div class="topic-settings-heading"><strong>${POS_PLURAL[p]}</strong><span>${ts.length} assuntos</span></div>`+(p==='noun'?summary:'')+ts.map(t=>{
       const a=settingsMembers(t.id),on=a.filter(active).length;
-      return `<div class="topic-setting-card"><div class="topic-setting-top"><div><span class="tiny-topic">${POS_LABEL[t.pos].toUpperCase()} · ${tier==='all'?'TODAS AS FAIXAS':TIER_LABEL[tier].toUpperCase()}</span><h4>${escapeHTML(t.label)}</h4></div><span class="topic-count">${fmt(on)} / ${fmt(a.length)}</span></div><div class="topic-progress"><span style="width:${a.length?on/a.length*100:0}%"></span></div><div class="topic-setting-actions"><button type="button" class="mini-btn" data-topic-group="${t.id}|on">+ Ativar grupo</button><button type="button" class="mini-btn" data-topic-group="${t.id}|off">− Desativar</button><button type="button" class="mini-btn" data-topic-view="${t.id}">Ver palavras →</button></div></div>`;
+      const c=byTopic.get(t.id),coverageHTML=c?`<div class="topic-image-coverage"><div class="topic-image-label"><span>${imageIcon} Cobertura visual</span><strong>${fmt(c.approved)}/${fmt(c.total)} (${imagePercent(c.percent)})</strong></div>${imageProgress(c,'Cobertura visual: '+t.label)}${tier==='all'?'':'<small>Todas as frequências da categoria</small>'}</div>`:'';
+      return `<div class="topic-setting-card" data-topic-card="${t.id}"><div class="topic-setting-top"><div><span class="tiny-topic">${POS_LABEL[t.pos].toUpperCase()} · ${tier==='all'?'TODAS AS FAIXAS':TIER_LABEL[tier].toUpperCase()}</span><h4>${escapeHTML(t.label)}</h4></div><span class="topic-count" aria-label="Palavras ativadas">${fmt(on)} / ${fmt(a.length)} ativas</span></div><div class="topic-progress"><span style="width:${a.length?on/a.length*100:0}%"></span></div>${coverageHTML}<div class="topic-setting-actions"><button type="button" class="mini-btn" data-topic-group="${t.id}|on">+ Ativar grupo</button><button type="button" class="mini-btn" data-topic-group="${t.id}|off">− Desativar</button><button type="button" class="mini-btn" data-topic-view="${t.id}">Ver palavras →</button></div></div>`;
     }).join('');}).join(''):`<div class="empty-state"><h3>Nenhum assunto encontrado</h3><p>Tente outra busca ou faixa.</p></div>`;
   }
   function renderSettings(){
@@ -356,7 +379,16 @@
   }
   function rankingWords() {
     const q=normalize($('#rankSearch').value),pos=$('#rankPos').value,tier=$('#rankTier').value;
-    return words.filter(w=>(pos==='all'||pos===w.pos)&&(tier==='all'||tier===w.tier)&&(!q||normalize(w.en).includes(q)||w.pt.some(t=>normalize(t).includes(q)))).sort((a,b)=>sortByScore(a,b,$('#rankSort').value));
+    const mode=$('#rankVisual').value,method=$('#rankSort').value;
+    const matches=w=>mode==='with'?!!imageOf(w):mode==='without'?w.pos==='noun'&&!imageOf(w):mode==='never'?w.pos==='noun'&&!visual.visualStats(statOf(w.id)).attempts:mode==='difficult'?visual.visualStats(statOf(w.id)).wrong>0:mode==='visual'?w.pos==='noun':true;
+    return words.filter(w=>matches(w)&&(pos==='all'||pos===w.pos)&&(tier==='all'||tier===w.tier)&&(!q||normalize(w.en).includes(q)||w.pt.some(t=>normalize(t).includes(q)))).sort((a,b)=>{
+      if(mode==='difficult')return visual.visualStats(statOf(b.id)).wrong-visual.visualStats(statOf(a.id)).wrong||a.en.localeCompare(b.en);
+      if(mode==='visual'){
+        const A=visual.visualStats(statOf(a.id)),B=visual.visualStats(statOf(b.id)),sort=method;
+        return (sort==='recent'?B.last-A.last:sort==='least'?A.correct-B.correct:sort==='accuracy'?(B.attempts?B.correct/B.attempts:0)-(A.attempts?A.correct/A.attempts:0):B.correct-A.correct)||a.en.localeCompare(b.en);
+      }
+      return sortByScore(a,b,method);
+    });
   }
   function renderRanking(){
     const attempted=words.filter(w=>(statOf(w.id).correct||0)+(statOf(w.id).wrong||0)>0).length;
@@ -366,10 +398,12 @@
       statCard('spark','peach','Quase dominadas',fmt(learned()),'6+ acertos · 80%+ precisão'),
       statCard('chart','blue','Acertos nos quizzes',fmt(totalCorrect()),`${fmt(totalAttempts())} tentativas totais`)
     ].join('');
+    const visualTotals=Object.values(state.stats).reduce((sum,s)=>{const v=visual.visualStats(s);sum.correct+=v.correct;sum.wrong+=v.wrong;return sum;},{correct:0,wrong:0});
+    $('#rankSummary').insertAdjacentHTML('beforeend',statCard('grid','mint','Reconhecimento visual',`${visualTotals.correct+visualTotals.wrong?Math.round(100*visualTotals.correct/(visualTotals.correct+visualTotals.wrong)):0}%`,`${fmt(visualTotals.correct)} acertos · ${fmt(visualTotals.wrong)} erros por imagem`));
     const all=rankingWords(),shown=all.slice(0,rankLimit);
     $('#rankRows').innerHTML=shown.map((w,i)=>{
-      const st=statOf(w.id),n=(st.correct||0)+(st.wrong||0),pct=n?Math.round(100*(st.correct||0)/n):0;
-      return `<div class="rank-row"><span class="rank-index">${fmt(i+1).padStart(2,'0')}</span><div class="rank-word"><button type="button" data-word-detail="${escapeHTML(w.id)}" class="rank-word-name">${escapeHTML(w.en)}</button><span>${escapeHTML(w.pt.slice(0,2).join(' · '))} ${w.topics.length?' · '+escapeHTML((topicById.get(w.topics[0])||{}).label||''):''}</span></div><div class="rank-numbers"><strong>✓ ${fmt(st.correct)}</strong><span>✕ ${fmt(st.wrong)} · ${pct}%</span></div><div class="rank-mastery">${scoreChip(w)}</div><button class="toggle ${active(w)?'on':''}" type="button" data-word-toggle="${escapeHTML(w.id)}" role="switch" aria-checked="${active(w)}" aria-label="${active(w)?'Desativar':'Ativar'} ${escapeHTML(w.en)}"></button></div>`;
+      const st=['visual','difficult','never'].includes($('#rankVisual').value)?visual.visualStats(statOf(w.id)):statOf(w.id),n=(st.correct||0)+(st.wrong||0),pct=n?Math.round(100*(st.correct||0)/n):0;
+      return `<div class="rank-row"><span class="rank-index">${fmt(i+1).padStart(2,'0')}</span><div class="rank-word"><button type="button" data-word-detail="${escapeHTML(w.id)}" class="rank-word-name">${escapeHTML(w.en)}</button><span>${escapeHTML(w.pt.slice(0,2).join(' · '))} ${w.topics.length?' · '+escapeHTML((topicById.get(w.topics[0])||{}).label||''):''}</span></div><div class="rank-numbers"><strong>✓ ${fmt(st.correct)}</strong><span>✕ ${fmt(st.wrong)} · ${pct}%</span></div><div class="rank-mastery">${['visual','never','difficult'].includes($('#rankVisual').value)?`<span class="mastery-badge">${n?`Visual: ${pct}%`:'Nunca praticada visualmente'}</span>`:scoreChip(w)}</div><button class="toggle ${active(w)?'on':''}" type="button" data-word-toggle="${escapeHTML(w.id)}" role="switch" aria-checked="${active(w)}" aria-label="${active(w)?'Desativar':'Ativar'} ${escapeHTML(w.en)}"></button></div>`;
     }).join('')||`<div class="empty-state"><h3>Nenhuma palavra encontrada</h3><p>Altere a pesquisa ou os filtros.</p></div>`;
     $('#rankCount').textContent=`Exibindo ${fmt(shown.length)} de ${fmt(all.length)} palavras`;
     $('#moreRanks').classList.toggle('hidden',shown.length>=all.length);
@@ -378,8 +412,15 @@
     const w=wordMap.get(id);if(!w)return;
     const st=statOf(id),m=masteryOf(id),n=(st.correct||0)+(st.wrong||0),history=state.history.filter(e=>e.id===id).slice(-24).reverse();
     const fdate=x=>Number(x)?new Date(x).toLocaleString('pt-BR'):'Ainda não registrado';
-    $('#wordDetailContent').innerHTML=`<span class="eyebrow small">HISTÓRICO INDIVIDUAL</span><h2 id="wordDetailTitle">${escapeHTML(w.en)}</h2><p>${escapeHTML(w.pt.join(' · '))}</p><div class="detail-tags"><span class="pill ${w.pos}">${POS_LABEL[w.pos]}</span><span class="pill ${w.tier}">${TIER_LABEL[w.tier]}</span>${scoreChip(w)}</div>${w.topics.length?`<p class="detail-topics">Assuntos: ${w.topics.map(t=>escapeHTML(topicById.get(t)?.label||t)).join(' · ')}</p>`:''}<div class="detail-numbers"><div><strong>${fmt(st.correct)}</strong><span>Acertos no quiz</span></div><div><strong>${fmt(st.wrong)}</strong><span>Erros no quiz</span></div><div><strong>${n?Math.round(100*st.correct/n):0}%</strong><span>Precisão</span></div><div><strong>${fmt(st.flashKnown)}</strong><span>Lembrado nos cards</span></div></div><div class="detail-metadata"><p><b>Sequência atual:</b> ${fmt(st.currentStreak)} · <b>Melhor sequência:</b> ${fmt(st.bestStreak)}</p><p><b>Última tentativa:</b> ${fdate(st.lastAttempt)}</p><p><b>Último acerto:</b> ${fdate(st.lastCorrect)}</p><p><b>Flashcards marcados difíceis:</b> ${fmt(st.flashHard)}</p></div><h3>Últimas tentativas</h3><div class="detail-history">${history.length?history.map(x=>`<div><span class="history-mark ${x.correct?'yes':'no'}">${x.correct?'✓':'✕'}</span><span>${escapeHTML({'write-en':'Digitação PT → EN','write-pt':'Digitação EN → PT','choice-en':'Alternativas PT → EN','choice-pt':'Alternativas EN → PT','classify':'Classe gramatical','order':'Ordem de adjetivos'}[x.type]||x.type)}</span><time>${fdate(x.time)}</time></div>`).join(''):'<p>Sem eventos individuais nesta versão. Acertos importados da V1 continuam no placar, mesmo sem data.</p>'}</div><div class="detail-bottom"><button class="btn btn-outline" data-word-toggle="${escapeHTML(w.id)}" aria-checked="${active(w)}">${active(w)?'Desativar palavra':'Ativar palavra'}</button><button class="btn btn-primary" data-speak="${escapeHTML(w.id)}">Ouvir pronúncia ${icon('sound')}</button></div>`;
+    $('#wordDetailContent').innerHTML=`<span class="eyebrow small">HISTÓRICO INDIVIDUAL</span><h2 id="wordDetailTitle">${escapeHTML(w.en)}</h2><p>${escapeHTML(w.pt.join(' · '))}</p><div class="detail-tags"><span class="pill ${w.pos}">${POS_LABEL[w.pos]}</span><span class="pill ${w.tier}">${TIER_LABEL[w.tier]}</span>${scoreChip(w)}</div>${w.topics.length?`<p class="detail-topics">Assuntos: ${w.topics.map(t=>escapeHTML(topicById.get(t)?.label||t)).join(' · ')}</p>`:''}<div class="detail-numbers"><div><strong>${fmt(st.correct)}</strong><span>Acertos no quiz</span></div><div><strong>${fmt(st.wrong)}</strong><span>Erros no quiz</span></div><div><strong>${n?Math.round(100*st.correct/n):0}%</strong><span>Precisão</span></div><div><strong>${fmt(st.flashKnown)}</strong><span>Lembrado nos cards</span></div></div><div class="detail-metadata"><p><b>Sequência atual:</b> ${fmt(st.currentStreak)} · <b>Melhor sequência:</b> ${fmt(st.bestStreak)}</p><p><b>Última tentativa:</b> ${fdate(st.lastAttempt)}</p><p><b>Último acerto:</b> ${fdate(st.lastCorrect)}</p><p><b>Flashcards marcados difíceis:</b> ${fmt(st.flashHard)}</p></div><h3>Últimas tentativas</h3><div class="detail-history">${history.length?history.map(x=>`<div><span class="history-mark ${x.correct?'yes':'no'}">${x.correct?'✓':'✕'}</span><span>${escapeHTML({'write-en':'Digitação PT → EN','write-pt':'Digitação EN → PT','choice-en':'Alternativas PT → EN','choice-pt':'Alternativas EN → PT','image-write':'Imagem → Digitar','image-choice':'Imagem → Múltipla escolha','classify':'Classe gramatical','order':'Ordem de adjetivos'}[x.type]||x.type)}</span><time>${fdate(x.time)}</time></div>`).join(''):'<p>Sem eventos individuais nesta versão. Acertos importados da V1 continuam no placar, mesmo sem data.</p>'}</div><div class="detail-bottom"><button class="btn btn-outline" data-word-toggle="${escapeHTML(w.id)}" aria-checked="${active(w)}">${active(w)?'Desativar palavra':'Ativar palavra'}</button><button class="btn btn-primary" data-speak="${escapeHTML(w.id)}">Ouvir pronúncia ${icon('sound')}</button></div>`;
     $('#wordDetailModal').classList.remove('hidden');$('#wordDetailClose').focus();
+    if(w.pos==='noun'){
+      const v=visual.visualStats(st),context=currentPage==='library'?effectiveTopics('library'):[],logic=currentPage==='library'?topicLogic('library'):'any';
+      const images=visual.imagesFor(w,context,logic);
+      const block=document.createElement('section');block.className='visual-detail';
+      block.innerHTML=`<h3>Reconhecimento visual</h3><p>${fmt(v.correct)} acertos · ${fmt(v.wrong)} erros · ${v.attempts?Math.round(100*v.correct/v.attempts):0}% de precisão</p><p>Acertos digitando: ${fmt(v.writeCorrect)} · Acertos por alternativas: ${fmt(v.choiceCorrect)}</p><p>Última prática visual: ${fdate(v.last)}</p>${images.length?images.map(image=>`<img loading="lazy" src="${escapeHTML(image.path)}" alt="${escapeHTML(image.translation)}"><p>Sentido: ${escapeHTML(image.translation)}</p>${visual.creditHTML(w.id,image)}`).join(''):'<p>Esta palavra ainda não possui uma imagem aprovada neste contexto.</p>'}`;
+      $('#wordDetailContent .detail-bottom').before(block);
+    }
   }
   function renderStats(){
     const attempts=totalAttempts();
@@ -400,6 +441,7 @@
   // --- Quizzes ------------------------------------------------------------
   function eligiblePuzzles(){const targets=new Set(filteredActiveWords('adjective','quiz').map(w=>w.id));return validPuzzles.filter(p=>{const ws=p.adjectives.map(en=>wordMap.get(`adjective:${en.toLowerCase()}`));return ws.every(w=>quizScope()==='all'||active(w))&&ws.some(w=>targets.has(w.id));});}
   function quizCandidates(type,pos){
+    if(imageMode(type)){const topics=effectiveTopics('quiz'),logic=topicLogic('quiz');return filteredActiveWords('noun','quiz').filter(w=>visual.imagesFor(w,topics,logic).some(image=>type!=='image-choice'||visual.options(w,image,words,shuffle).length>1));}
     if(type==='order')return pos==='adverb'||pos==='noun'||($('#quizMode').value==='mixed'&&(effectiveTopics('quiz').length||sessionTier('quiz')!=='all'))?[]:eligiblePuzzles();
     if(type==='classify')return pos!=='all'?[]:filteredActiveWords('all','quiz').filter(w=>(w.pos==='adjective'||w.pos==='adverb')&&ambiguity.get(normalize(w.en)).size===1&&!ambiguousForClassify.has(normalize(w.en)));
     return filteredActiveWords(pos,'quiz');
@@ -408,7 +450,7 @@
   // Homógrafos entre classes são consolidados, mas palavras com o mesmo
   // significado (father/dad) continuam entradas diferentes e nunca se substituem.
   function exhaustiveUniquePool(mode, pos) {
-    const candidates = mode === 'classify' ? quizCandidates('classify', pos) : filteredActiveWords(pos, 'quiz');
+    const candidates = mode === 'classify' || imageMode(mode) ? quizCandidates(mode, pos) : filteredActiveWords(pos, 'quiz');
     const unique = new Map();
     for (const word of candidates) {
       const key = normalize(word.en);
@@ -450,7 +492,8 @@
   function renderQuizAvailability() {
     const mode = $('#quizMode').value;
     const posSel = $('#quizPos');
-    if (mode === 'order') { posSel.value = 'adjective'; posSel.disabled = true; }
+    if (imageMode(mode)) { posSel.value = 'noun'; posSel.disabled = true; }
+    else if (mode === 'order') { posSel.value = 'adjective'; posSel.disabled = true; }
     else if (mode === 'classify') { posSel.value = 'all'; posSel.disabled = true; }
     else posSel.disabled = false;
     const types = availableTypes(posSel.value, mode);
@@ -469,9 +512,14 @@
     $('#quizAvailable').textContent = exhaustive
       ? `${info} · ${fmt(baseCount)} palavras/desafios obrigatórios + ${fmt(extraCount)} ${extraCount===1?'revisão extra':'revisões extras'} = ${fmt(baseCount+extraCount)} perguntas.`
       : info;
+    if(imageMode(mode)) {
+      const eligible=quizCandidates(mode,'noun').length;
+      $('#quizAvailable').textContent=`${fmt(eligible)} de ${fmt(basic)} palavras desta seleção possuem imagens disponíveis${mode==='image-choice'?' e alternativas seguras':''}. ${exhaustive?`${fmt(eligible)} perguntas · sem repetir.`:''}${eligible?'':' Nenhuma sessão visual disponível. Ajuste os filtros ou use um modo textual.'}`;
+    }
     $('#quizLimitHelp').textContent = !exhaustive ? 'Escolha quantas perguntas quer responder.'
       : mode === 'order' ? 'Todas as combinações de ordem elegíveis são exibidas uma vez.'
       : `Cobertura integral: nenhuma palavra selecionada perde sua pergunta. Equivalências PT → EN podem gerar revisões extras, sem consumir vagas de outras palavras.${removedSameSpelling ? ` ${removedSameSpelling} homógrafo(s) entre classes consolidados.` : ''}`;
+    if(imageMode(mode)&&exhaustive)$('#quizLimitHelp').textContent='Todas as palavras elegíveis com imagem · sem repetir. Uma pergunta por palavra; falhas técnicas aparecem na auditoria.';
     $('#quizScopeHelp').textContent = quizScope()==='all'
       ? 'Ignora a ativação das palavras apenas neste treino; mantém os assuntos selecionados e seu histórico intactos.'
       : 'Treina apenas palavras ativadas nas Configurações e nos assuntos selecionados.';
@@ -492,7 +540,7 @@
     session = { mode, pos, scope:quizScope(), exhaustive, queue, baseCount, extraCount,
       limit: exhaustive ? queue.length : Number($('#quizLimit').value), types,
       used: new Set(), usedPuzzles: new Set(), seen: new Set(), usedPortugueseCues:new Set(),
-      trail: [], rawCount, typeBag: [], current: null, number: 0, correct: 0, answered: false, selected: null, missed: [] };
+      trail: [], rawCount, technical:[], answeredCount:0, typeBag: [], current: null, number: 0, correct: 0, answered: false, selected: null, missed: [] };
     $('#quizConfig').classList.add('hidden'); $('#quizResults').classList.add('hidden'); $('#quizStage').classList.remove('hidden');
     nextQuestion();
   }
@@ -557,11 +605,12 @@
   }
   function nextQuestion() {
     if (!session) return;
+    clearTimeout(session.current?.loadTimer);
     if (session.limit && session.number >= session.limit) { finishQuiz(); return; }
     session.current = pickQuestion();
     if (!session.current) { finishQuiz(); return; }
     session.number++;
-    if (session.exhaustive) session.trail.push({ number:session.number, key:auditKey(session.current), kind:session.current.kind||'base', ptCue:session.current.ptCue||'', en:session.current.type==='order'?session.current.puzzle.adjectives.join(' + '):session.current.word.en, pos:session.current.type==='order'?'order':session.current.word.pos, type:session.current.type, correct:null });
+    if (trackingQuiz()) session.trail.push({ number:session.number, key:auditKey(session.current), kind:session.current.kind||'base', ptCue:session.current.ptCue||'', en:session.current.type==='order'?session.current.puzzle.adjectives.join(' + '):session.current.word.en, pos:session.current.type==='order'?'order':session.current.word.pos, type:session.current.type, correct:null, presented:!imageMode(session.current.type), technicalFailure:false });
     session.answered = false; session.selected = null;
     $('#feedback').classList.add('hidden');
     $('#feedback').classList.remove('error');
@@ -576,6 +625,7 @@
     $('#questionType').textContent = titleByType[q.type];
     $('#questionBody').innerHTML = '';
     const w = q.word;
+    if(imageMode(q.type)) { renderVisualQuestion(q); return; }
     if (w && (q.type==='write-en' || q.type==='choice-en')) { const cue=portugueseCue(q); q.ptCue=cue.text; q.ptHint=cue.hint; q.exactTarget=cue.exact; if(session.exhaustive)session.trail[session.trail.length-1].ptCue=cue.text; }
     if (q.type === 'write-en') {
       $('#questionPrompt').textContent = q.kind==='synonym-extra' ? `Revisão extra: como se diz “${q.ptCue}” em inglês?` : `Como se diz “${q.ptCue}” em inglês?`;
@@ -614,6 +664,68 @@
       renderOrder();
     }
   }
+  function selectQuestionImage(q) {
+    const eligible=visual.imagesFor(q.word,effectiveTopics('quiz'),topicLogic('quiz')).filter(image=>q.type!=='image-choice'||visual.options(q.word,image,words,shuffle).length>1);
+    return pick(eligible)||null;
+  }
+  function renderVisualQuestion(q) {
+    q.image=q.image||selectQuestionImage(q);
+    if(q.image&&trackingQuiz())session.trail[session.trail.length-1].ptCue=q.image.sense;
+    q.imageReady=false;
+    $('#questionType').textContent=q.type==='image-write'?'IMAGEM · DIGITAR':'IMAGEM · ESCOLHER';
+    $('#questionPrompt').textContent='Qual substantivo em inglês esta imagem representa?';
+    $('#questionHelp').textContent=q.type==='image-write'?'Digite em inglês e pressione Enter para verificar.':'Selecione uma alternativa e verifique sua resposta.';
+    $('#checkAnswer').disabled=true;
+    let answers='<input id="answerInput" class="write-input" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Sua resposta em inglês" aria-label="Resposta em inglês">';
+    if(q.type==='image-choice') {
+      q.options=q.image?visual.options(q.word,q.image,words,shuffle):[];
+      answers=`<div class="answer-options">${q.options.map((w,i)=>`<button type="button" class="option-btn" data-choice="${escapeHTML(w.id)}"><span class="option-letter">${'ABCD'[i]}</span>${escapeHTML(w.en)}</button>`).join('')}</div>`;
+      if(q.options.length<4)$('#questionHelp').textContent+=` ${q.options.length} alternativas seguras disponíveis.`;
+    }
+    $('#questionBody').innerHTML=`<div class="visual-frame"><span class="visual-status" role="status">Carregando imagem…</span><img id="visualQuestionImage" hidden alt="Imagem do desafio visual; identifique o substantivo em inglês" decoding="async"></div><div class="visual-tools"><button type="button" class="btn btn-outline btn-compact" id="zoomQuestionImage" disabled>Ampliar imagem</button><button type="button" class="btn btn-outline btn-compact" id="useTextMode">Usar prática textual acessível</button></div>${answers}`;
+    const img=$('#visualQuestionImage');
+    const status=$('.visual-status');
+    let retries=0;
+    img.onload=()=>{
+      if(session?.current!==q||q.technicalFailure)return;
+      clearTimeout(q.loadTimer);
+      q.imageReady=true;img.hidden=false;status.hidden=true;
+      $('#checkAnswer').disabled=false;$('#zoomQuestionImage').disabled=false;
+      if(trackingQuiz())session.trail[session.trail.length-1].presented=true;
+      $('#answerInput')?.focus();
+      // Only the next two assets; no API calls, HEAD requests or bulk downloads.
+      for(const next of session.queue.slice(-2)) {
+        const image=next.word&&(next.image=next.image||selectQuestionImage(next));
+        if(image){const preload=new Image();preload.src=image.path;}
+      }
+    };
+    const fail=()=>{
+      if(session?.current!==q||q.technicalFailure)return;
+      clearTimeout(q.loadTimer);
+      if(q.image&&retries++<1){img.src=q.image.path+'?retry=1';q.loadTimer=setTimeout(fail,12000);return;}
+      q.technicalFailure=true;
+      img.hidden=true;status.hidden=false;
+      status.textContent='Não foi possível carregar esta imagem. A palavra ficará como pendência técnica, sem contar como erro.';
+      session.technical.push({id:q.word.id,en:q.word.en,reason:'image-load-failed'});
+      if(trackingQuiz()){const r=session.trail[session.trail.length-1];r.technicalFailure=true;r.presented=false;}
+      session.answered=true;
+      $('#checkAnswer').classList.add('hidden');$('#nextQuestion').classList.remove('hidden');$('#nextQuestion').textContent='Continuar sessão';$('#nextQuestion').focus();
+    };
+    img.onerror=fail;
+    if(q.image){img.src=q.image.path;q.loadTimer=setTimeout(fail,12000);}else fail();
+    $('#zoomQuestionImage').onclick=()=>{if(!q.imageReady)return;$('#zoomedImage').src=q.image.path;$('#zoomedImage').alt=session.answered?q.image.translation:'Imagem ampliada do desafio visual';$('#imageZoom').showModal();};
+    $('#useTextMode').onclick=()=>{
+      if(!q.image)return;
+      clearTimeout(q.loadTimer);img.onload=null;img.onerror=null;
+      q.visualSenseFallback=true;q.type='write-en';q.ptCue=q.image.sense;session.answered=false;
+      if(trackingQuiz()){const r=session.trail[session.trail.length-1];r.type='write-en';r.ptCue=q.ptCue;r.presented=true;}
+      $('#questionType').textContent='PRÁTICA TEXTUAL ACESSÍVEL';
+      $('#questionPrompt').textContent=`Como se diz “${q.ptCue}” em inglês?`;
+      $('#questionHelp').textContent='Digite a palavra para este sentido. Esta resposta conta como prática textual.';
+      $('#questionBody').innerHTML='<input id="answerInput" class="write-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Sua resposta em inglês" aria-label="Resposta em inglês">';
+      $('#checkAnswer').classList.remove('hidden');$('#checkAnswer').disabled=false;$('#nextQuestion').classList.add('hidden');$('#answerInput').focus();
+    };
+  }
   function renderOrder() {
     const q = session?.current;
     if (!q || q.type !== 'order') return;
@@ -634,6 +746,7 @@
   }
   function selectedResponse() {
     const q = session.current;
+    if(q.type==='image-write')return $('#answerInput')?.value.trim()||'';
     if (q.type.startsWith('write-')) return $('#answerInput')?.value.trim() || '';
     if (q.type === 'order') return q.orderAnswer.join('|');
     return session.selected;
@@ -641,11 +754,21 @@
   function checkAnswer() {
     if (!session || session.answered) return;
     const q = session.current;
+    if(imageMode(q.type)&&!q.imageReady)return;
     const answer = selectedResponse();
     if (!answer) { toast('Responda primeiro para verificar.', true); return; }
     if (q.type === 'order' && q.orderAnswer.length !== q.puzzle.adjectives.length) { toast('Posicione todas as palavras antes de verificar.', true); return; }
     let correct = false, expected = '', detail = '', alternatives = [], creditedWord = q.word;
-    if (q.type === 'write-en') {
+    if(imageMode(q.type)||q.visualSenseFallback) {
+      const forms=visual.forms(q.word,q.image);
+      const typed=q.type==='image-choice'?normalize(wordMap.get(answer)?.en||''):normalize(answer);
+      correct=forms.includes(typed);
+      expected=q.word.en;
+      alternatives=(q.image.acceptedAnswers||[]).filter(en=>normalize(en)!==(correct?typed:normalize(q.word.en)));
+      if(correct)creditedWord=words.find(w=>w.pos==='noun'&&normalize(w.en)===typed)||q.word;
+      detail=`Sentido da imagem: ${q.image.translation}. Palavra apresentada: ${q.word.en}.${correct&&creditedWord.id!==q.word.id?` Acerto registrado para ${creditedWord.en}.`:''}`;
+      session.selectedResponse=q.type==='image-choice'?(wordMap.get(answer)?.en||''):answer;
+    } else if (q.type === 'write-en') {
       // Aceita toda equivalência cadastrada para a pista PT exibida e a
       // classe da questão, inclusive palavras inativas ou fora do assunto.
       const forms = new Map();
@@ -679,27 +802,28 @@
       detail = 'Essa é a ordem didática preferida; o uso real admite algumas variações conforme o contexto e o sentido.';
     }
     noteAnswer(q, correct, creditedWord);
+    session.answeredCount++;
     session.correct += correct ? 1 : 0;
-    if (session.exhaustive && session.trail.length) {
+    if (trackingQuiz() && session.trail.length) {
       const record = session.trail[session.trail.length-1];
       record.correct = correct;
-      if (q.type === 'write-en') {
-        record.response = answer;
+      if (q.type === 'write-en' || imageMode(q.type)) {
+        record.response = imageMode(q.type)?session.selectedResponse:answer;
         record.creditedEn = correct ? creditedWord.en : '';
       }
     }
     session.answered = true;
     const feedback = $('#feedback');
     feedback.classList.toggle('error', !correct);
-    const yourAnswer = q.type === 'order' ? q.orderAnswer.join(' ') : (q.type.includes('choice') && q.options ? (q.options.find(x=>x.id===answer)?.[q.type==='choice-en'?'en':'pt'] ?? '') : answer);
+    const yourAnswer = q.type === 'order' ? q.orderAnswer.join(' ') : (q.type.includes('choice') && q.options ? (q.options.find(x=>x.id===answer)?.[q.type==='choice-en'||q.type==='image-choice'?'en':'pt'] ?? '') : answer);
     const yourAnswerStr = Array.isArray(yourAnswer)?yourAnswer[0]:yourAnswer;
-    feedback.innerHTML = `<strong>${correct?'✓ Resposta correta!':'✕ Vamos reforçar essa palavra.'}</strong>${correct?'Excelente! Você recuperou a resposta.':`Resposta esperada: <b>${escapeHTML(expected)}</b>.`}${!correct&&yourAnswerStr?`<div class="example">Sua resposta: ${escapeHTML(yourAnswerStr)}</div>`:''}${detail?`<div class="example">${escapeHTML(detail)}</div>`:''}${creditedWord?`<div class="example">${escapeHTML(creditedWord.en)} = ${escapeHTML(creditedWord.pt.slice(0,4).join('; '))}</div>`:''}`;
+    feedback.innerHTML = `<strong>${correct?'✓ Resposta correta!':'✕ Vamos reforçar essa palavra.'}</strong>${correct?'Excelente! Você recuperou a resposta.':`Resposta esperada: <b>${escapeHTML(expected)}</b>.`}${!correct&&yourAnswerStr?`<div class="example">Sua resposta: ${escapeHTML(yourAnswerStr)}</div>`:''}${detail?`<div class="example">${escapeHTML(detail)}</div>`:''}${creditedWord?`<div class="example">${escapeHTML(creditedWord.en)} = ${escapeHTML(q.image?q.image.sense:creditedWord.pt.slice(0,4).join('; '))}</div>`:''}`;
     if (alternatives.length) {
       const block = document.createElement('div');
       block.className = 'feedback-alternatives';
       const title = document.createElement('div');
       title.className = 'feedback-alternatives-title';
-      title.textContent = 'Também válidos para esta tradução';
+      title.textContent = imageMode(q.type)||q.visualSenseFallback?'Também válidos para este sentido visual':'Também válidos para esta tradução';
       const terms = document.createElement('div');
       terms.className = 'feedback-alternatives-terms';
       for (const en of alternatives) {
@@ -714,6 +838,10 @@
       feedback.append(block);
     }
     feedback.classList.remove('hidden');
+    if(imageMode(q.type)) {
+      feedback.insertAdjacentHTML('beforeend',`<p>Resposta principal: <b>${escapeHTML(q.word.en)}</b> · ${escapeHTML(q.image.translation)}</p><button type="button" class="btn btn-outline btn-compact" data-speak="${escapeHTML(q.word.id)}">Ouvir pronúncia</button>${visual.creditHTML(q.word.id,q.image)}`);
+      const img=$('#visualQuestionImage');if(img)img.alt=q.image.translation;
+    }
     if (q.type === 'order') renderOrder();
     else {
       $$('.option-btn', $('#questionBody')).forEach(el => {
@@ -739,37 +867,40 @@
     }
     const csvCell = value => `"${String(value ?? '').replace(/"/g,'""')}"`;
     const rows = [
-      ['Baú de Vocabulário V2.4.1 — auditoria de cobertura completa'],
+      [`Baú de Vocabulário V2.5 — ${report.exhaustive===false?'auditoria de sessão visual':'auditoria de cobertura completa'}`],
       ['Concluída em',report.finishedAt], ['Modo',report.mode], ['Classe',report.pos], ['Escopo',report.scope||'active'],
       ['Total apresentado',report.total], ['Palavras/desafios obrigatórios',report.baseCount ?? report.unique],
       ['Palavras-base diferentes apresentadas',report.unique], ['Revisões extras',report.extraCount||0],
-      ['Repetições indevidas nas perguntas-base',report.repeated],
+      ['Repetições de alvos (indevidas somente na sessão completa)',report.repeated],
+      ['Sessão completa sem repetir',report.exhaustive===false?'Não':'Sim'],
       ['Homógrafos consolidados entre classes',report.duplicatesConsolidated],
-      [], ['Número','Tipo de participação','Palavra-alvo em inglês','Tradução perguntada','Classe','Tipo de questão','Resultado','Resposta digitada (PT → EN)','Palavra que recebeu o acerto']
+      ['Pendências técnicas',(report.technicalFailures||[]).length],
+      [], ['Número','Tipo de participação','Palavra-alvo em inglês','Tradução perguntada','Classe','Tipo de questão','Resultado','Resposta enviada','Palavra que recebeu o acerto']
     ];
-    for (const item of report.records) rows.push([item.number,item.kind==='synonym-extra'?'Revisão extra':'Palavra obrigatória',item.en,item.ptCue||'',POS_LABEL[item.pos]||item.pos,item.type,item.correct===true?'Acerto':item.correct===false?'Erro':'Não respondida',item.response||'',item.creditedEn||'']);
+    for (const item of report.records) rows.push([item.number,item.kind==='synonym-extra'?'Revisão extra':'Palavra obrigatória',item.en,item.ptCue||'',POS_LABEL[item.pos]||item.pos,item.type,item.technicalFailure?'Pendência técnica':item.correct===true?'Acerto':item.correct===false?'Erro':'Não respondida',item.response||'',item.creditedEn||'']);
     const csv = '\uFEFF'+rows.map(row=>row.map(csvCell).join(';')).join('\r\n');
     const link = document.createElement('a');
     const url = URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
-    link.href=url; link.download=`bau-vocabulario-v241-auditoria-${simpleDate()}.csv`;
+    link.href=url; link.download=`bau-vocabulario-v25-auditoria-${simpleDate()}.csv`;
     document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
     toast('Relatório de cobertura exportado.');
   }
   function finishQuiz() {
     if (!session) return;
-    const n = session.number, c = session.correct, pct = n ? Math.round(c/n*100) : 0;
+    const n = session.answeredCount, c = session.correct, pct = n ? Math.round(c/n*100) : 0;
     const missed = session.missed;
     const comprehensive = session.exhaustive;
-    const mandatory = comprehensive ? session.trail.filter(x=>x.kind!=='synonym-extra') : [];
-    const unique = comprehensive ? new Set(mandatory.map(x=>x.key)).size : 0;
-    const repeated = comprehensive ? mandatory.length-unique : 0;
+    const mandatory = trackingQuiz() ? session.trail.filter(x=>x.kind!=='synonym-extra' && x.presented!==false) : [];
+    const unique = trackingQuiz() ? new Set(mandatory.map(x=>x.key)).size : 0;
+    const repeated = trackingQuiz() ? mandatory.length-unique : 0;
     const extraCount = comprehensive ? session.trail.filter(x=>x.kind==='synonym-extra').length : 0;
-    const duplicatesConsolidated = comprehensive && session.mode!=='order' ? Math.max(0,session.rawCount-session.baseCount) : 0;
-    if (comprehensive) {
+    const duplicatesConsolidated = comprehensive && session.mode!=='order' && !imageMode(session.mode) ? Math.max(0,session.rawCount-session.baseCount) : 0;
+    if (trackingQuiz()) {
       state.lastQuizAudit = {
         finishedAt:new Date().toISOString(),mode:session.mode,pos:session.pos,scope:session.scope,
-        total:n,unique,repeated,baseCount:session.baseCount,extraCount,duplicatesConsolidated,
-        records:session.trail.map(({number,en,ptCue,pos,type,kind,correct,response,creditedEn})=>({number,en,ptCue,pos,type,kind,correct,response,creditedEn}))
+        total:n,unique,repeated,baseCount:comprehensive?session.baseCount:session.number,extraCount,duplicatesConsolidated,exhaustive:comprehensive,
+        technicalFailures:session.technical, planned:comprehensive?session.baseCount:(session.limit||session.number),
+        records:session.trail.map(({number,en,ptCue,pos,type,kind,correct,response,creditedEn,presented,technicalFailure})=>({number,en,ptCue,pos,type,kind,correct,response,creditedEn,presented,technicalFailure}))
       };
       save();
     }
@@ -777,12 +908,15 @@
       ? `<div class="coverage-finish"><strong>${unique===session.baseCount&&repeated===0?'✓':'⚠'} ${fmt(unique)} de ${fmt(session.baseCount)} palavras/desafios obrigatórios apresentados</strong><span>${fmt(extraCount)} ${extraCount===1?'revisão extra':'revisões extras'} · ${fmt(n)} perguntas totais · ${repeated===0?'nenhuma palavra-base repetida':`${fmt(repeated)} repetição(ões) indevidas`}</span>${duplicatesConsolidated?`<span>${fmt(duplicatesConsolidated)} homógrafo(s) entre classes consolidados.</span>`:''}</div>`
       : '';
     const review = missed.length ? `<div class="session-review"><strong>Vale revisar ${fmt(missed.length)} ${session.mode==='order'?'desafio(s)':'palavra(s)'}</strong><p>${missed.slice(0,15).map(escapeHTML).join(' · ')}${missed.length>15?` · e mais ${fmt(missed.length-15)}...`:''}</p></div>` : '';
+    const technical=session.technical.length?`<div class="coverage-finish"><strong>Pendências técnicas: ${session.technical.length}</strong><p>${session.technical.map(x=>escapeHTML(x.en)).join(' · ')}. Nenhum erro de conhecimento foi registrado. A cobertura está incompleta.</p></div>`:'';
     $('#quizStage').classList.add('hidden'); $('#quizResults').classList.remove('hidden');
     $('#quizResults').innerHTML = `<div class="results-symbol">${pct>=85?'✧':pct>=60?'✳':'↗'}</div><span class="eyebrow small">SESSÃO CONCLUÍDA</span><h2>${pct>=85?'Muito bem!':pct>=60?'Bom progresso!':'Continue praticando!'}</h2><div class="results-big">${pct}%</div><p>Você acertou <strong>${fmt(c)}</strong> de <strong>${fmt(n)}</strong> questões. Cada tentativa ajuda a identificar as palavras que merecem atenção.</p>${coverage}${review}<div class="results-actions">${comprehensive?`<button type="button" class="btn btn-outline" data-export-session>Baixar auditoria das ${fmt(n)} questões (CSV) ↓</button>`:''}<button type="button" class="btn btn-primary" data-result="again">Praticar novamente ${icon('refresh')}</button><button type="button" class="btn btn-outline" data-page-go="stats">Ver minha evolução ${icon('chart')}</button><button type="button" class="btn btn-outline" data-result="config">Alterar desafio</button></div>`;
+    $('#quizResults').insertAdjacentHTML('beforeend',technical);
     session = null;
     renderGlobal();
   }
   function leaveQuiz() {
+    clearTimeout(session?.current?.loadTimer);
     if (session?.number && !session.answered) { /* Sem pontuar pergunta não respondida. */ }
     session = null;
     $('#quizStage').classList.add('hidden'); $('#quizResults').classList.add('hidden'); $('#quizConfig').classList.remove('hidden');
@@ -872,15 +1006,15 @@
 
   // --- JSON backup / restore ---------------------------------------------
   function exportBackup() {
-    const data = { app: 'bau-de-vocabulario', version: 2, exportedAt: new Date().toISOString(), state };
+    const data = { app: 'bau-de-vocabulario', version: 3, appVersion:'2.5', exportedAt: new Date().toISOString(), state };
     const blob = new Blob([JSON.stringify(data,null,2)], {type:'application/json'});
     const url = URL.createObjectURL(blob);
-    const link = document.createElement('a'); link.href=url; link.download=`bau-vocabulario-v2-backup-${simpleDate()}.json`;
+    const link = document.createElement('a'); link.href=url; link.download=`bau-vocabulario-v25-backup-${simpleDate()}.json`;
     document.body.appendChild(link); link.click(); link.remove(); setTimeout(()=>URL.revokeObjectURL(url),1000);
     toast('Backup exportado em formato JSON.');
   }
   function parseBackup(obj) {
-    if (!obj || obj.app !== 'bau-de-vocabulario' || ![1,2].includes(obj.version) || !obj.state || typeof obj.state !== 'object') throw new Error('Arquivo não é um backup compatível com o Baú V1 ou V2.');
+    if (!obj || obj.app !== 'bau-de-vocabulario' || ![1,2,3].includes(obj.version) || !obj.state || typeof obj.state !== 'object') throw new Error('Arquivo não é um backup compatível com o Baú V1, V2 ou V2.5.');
     const data = obj.state;
     if (!data.overrides || typeof data.overrides !== 'object' || Array.isArray(data.overrides)) throw new Error('O backup não contém as configurações de palavras esperadas.');
     const next = defaultState();
@@ -890,8 +1024,8 @@
       const correct = Number(s.correct), wrong = Number(s.wrong);
       if (Number.isInteger(correct) && Number.isInteger(wrong) && correct>=0 && wrong>=0 && correct<1e8 && wrong<1e8) {
         const safe={correct,wrong};
-        for(const field of ['currentStreak','bestStreak','flashKnown','flashHard']){const x=Number(s[field]||0);if(Number.isInteger(x)&&x>=0&&x<1e9)safe[field]=x;}
-        for(const field of ['lastAttempt','lastCorrect','lastWrong']){const x=Number(s[field]||0);if(Number.isInteger(x)&&x>=0&&x<1e16)safe[field]=x;}
+        for(const field of ['currentStreak','bestStreak','flashKnown','flashHard','visualCorrect','visualWrong','visualWriteCorrect','visualWriteWrong','visualChoiceCorrect','visualChoiceWrong']){const x=Number(s[field]||0);if(Number.isInteger(x)&&x>=0&&x<1e9)safe[field]=x;}
+        for(const field of ['lastAttempt','lastCorrect','lastWrong','lastVisual']){const x=Number(s[field]||0);if(Number.isInteger(x)&&x>=0&&x<1e16)safe[field]=x;}
         next.stats[id]=safe;
       }
     }
@@ -903,7 +1037,7 @@
     if (data.daily && typeof data.daily === 'object') for (const [date,n] of Object.entries(data.daily)) {
       if (/^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isInteger(n) && n>=0 && n<1e9) next.daily[date] = n;
     }
-    if(Array.isArray(data.history)) next.history=data.history.filter(e=>e && wordMap.has(e.id) && typeof e.correct==='boolean' && typeof e.type==='string' && typeof e.time==='number' && e.time>=0 && e.time<1e16).slice(-5000).map(e=>({id:e.id,correct:e.correct,type:e.type.slice(0,24),time:e.time}));
+    if(Array.isArray(data.history)) next.history=data.history.filter(e=>e && wordMap.has(e.id) && typeof e.correct==='boolean' && typeof e.type==='string' && typeof e.time==='number' && e.time>=0 && e.time<1e16).slice(-5000).map(e=>({id:e.id,correct:e.correct,type:e.type.slice(0,24),time:e.time,...(imageMode(e.type)?{presentedId:wordMap.has(e.presentedId)?e.presentedId:e.id,creditedId:wordMap.has(e.creditedId)?e.creditedId:null,response:String(e.response||'').slice(0,500),sense:String(e.sense||'').slice(0,200)}:{})}));
     if(data.filters && typeof data.filters==='object'){
       next.filters.quizScope=data.filters.quizScope==='all'?'all':'active';
       for(const key of ['quiz','flash'])next.filters[key+'Tier']=TIER_ORDER.includes(data.filters[key+'Tier'])?data.filters[key+'Tier']:'all';
@@ -916,9 +1050,10 @@
     if (data.lastQuizAudit && Array.isArray(data.lastQuizAudit.records)) {
       const r = data.lastQuizAudit;
       const records = r.records.slice(0,Math.min(30000,words.length*4)).filter(x=>x && Number.isInteger(x.number) && x.number>0 && typeof x.en==='string' && x.en.length<130 && typeof x.pos==='string' && typeof x.type==='string' && (x.correct===true||x.correct===false||x.correct===null))
-        .map(x=>({number:x.number,en:x.en,pos:x.pos,type:x.type,correct:x.correct,kind:x.kind==='synonym-extra'?'synonym-extra':'base',ptCue:typeof x.ptCue==='string'?x.ptCue.slice(0,150):'',response:typeof x.response==='string'?x.response.slice(0,500):undefined,creditedEn:typeof x.creditedEn==='string'?x.creditedEn.slice(0,130):undefined}));
+        .map(x=>({number:x.number,en:x.en,pos:x.pos,type:x.type,correct:x.correct,presented:x.presented!==false,technicalFailure:x.technicalFailure===true,kind:x.kind==='synonym-extra'?'synonym-extra':'base',ptCue:typeof x.ptCue==='string'?x.ptCue.slice(0,150):'',response:typeof x.response==='string'?x.response.slice(0,500):undefined,creditedEn:typeof x.creditedEn==='string'?x.creditedEn.slice(0,130):undefined}));
       next.lastQuizAudit={finishedAt:String(r.finishedAt||''),mode:String(r.mode||''),pos:String(r.pos||''),scope:r.scope==='all'?'all':'active',total:records.length,unique:Number(r.unique)||0,repeated:Number(r.repeated)||0,baseCount:Number(r.baseCount)||Number(r.unique)||0,extraCount:Number(r.extraCount)||0,duplicatesConsolidated:Number(r.duplicatesConsolidated)||0,records};
     }
+    if(next.lastQuizAudit){next.lastQuizAudit.technicalFailures=next.lastQuizAudit.records.filter(r=>r.technicalFailure).map(r=>({en:r.en,reason:'image-load-failed'}));next.lastQuizAudit.planned=Number(data.lastQuizAudit.planned)||next.lastQuizAudit.baseCount;next.lastQuizAudit.exhaustive=data.lastQuizAudit.exhaustive!==false;}
     next.theme = data.theme === 'light' ? 'light' : 'dark';
     return next;
   }
@@ -1032,7 +1167,7 @@
     for(const key of ['quiz','flash'])$('#'+key+'Tier').addEventListener('change',e=>{state.filters[key+'Tier']=e.target.value;save();if(key==='quiz')renderQuizAvailability();else startFlash();});
     $('#wordSort').addEventListener('change',()=>{listLimit=70;renderLibrary();});
     $('#wordMastery').addEventListener('change',()=>{listLimit=70;renderLibrary();});
-    ['rankPos','rankTier','rankSort'].forEach(id=>$('#'+id).addEventListener('change',()=>{rankLimit=65;renderRanking();}));
+    ['rankPos','rankTier','rankSort','rankVisual'].forEach(id=>$('#'+id).addEventListener('change',()=>{rankLimit=65;renderRanking();}));
     $('#rankSearch').addEventListener('input',()=>{rankLimit=65;renderRanking();});
     $('#moreRanks').addEventListener('click',()=>{rankLimit+=65;renderRanking();});
     $('#disableMastered').addEventListener('click',()=>{
@@ -1055,7 +1190,7 @@
     $('#nextQuestion').addEventListener('click',nextQuestion);
     $('#quizResults').addEventListener('click',e=>{if(e.target.closest('[data-result="again"]')){} });
     $('#questionBody').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&e.target.id==='answerInput') {e.preventDefault();checkAnswer();}});
-    ['wordPos','wordTier','wordState'].forEach(id=>$('#'+id).addEventListener('change',()=>{listLimit=70;renderLibrary();}));
+    ['wordPos','wordTier','wordState','wordImage'].forEach(id=>$('#'+id).addEventListener('change',()=>{listLimit=70;renderLibrary();}));
     $('#wordSearch').addEventListener('input',()=>{listLimit=70;renderLibrary();});
     $('#loadMoreWords').addEventListener('click',()=>{listLimit+=70;renderLibrary();});
     $('#flashPos').addEventListener('change',startFlash);
@@ -1063,6 +1198,7 @@
     $('#reshuffleFlash').addEventListener('click',()=>{startFlash();toast('Cartões reorganizados.');});
     $('#flashCard').addEventListener('click',()=>$('#flashCard').classList.toggle('flipped'));
     $('#speakFlash').addEventListener('click',()=>{if(currentFlash) pronounce(currentFlash.en);});
+    $('#settingsImageWords').addEventListener('click',()=>{$('#wordPos').value='noun';$('#wordImage').value='all';openPage('library');});
     $('#exportBtn').addEventListener('click',exportBackup);
     $('#importBtn').addEventListener('click',()=>$('#importInput').click());
     $('#importInput').addEventListener('change',async e=>{
