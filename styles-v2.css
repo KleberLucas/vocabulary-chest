@@ -179,3 +179,11 @@ body.light .scope-option input:checked+span{background:#f0edff}
 .topic-class-heading{flex:0 0 100%;font-weight:700;letter-spacing:.045em;font-size:11px;color:var(--muted,#8296a8);padding:9px 3px 3px;border-bottom:1px solid var(--border,rgba(130,150,170,.25));}
 .topic-settings-heading{grid-column:1/-1;display:flex;align-items:baseline;gap:12px;padding:12px 4px 4px;border-bottom:1px solid var(--border,rgba(130,150,170,.25));}
 .topic-settings-heading span{font-size:12px;opacity:.7}.topic-tier-field{margin:13px 0;max-width:370px}.topic-tier-field select{width:100%}.topic-setting-actions{flex-wrap:wrap}.topic-setting-actions .mini-btn{white-space:normal}.topic-setting-toolbar select{max-width:100%}
+.pill.phrasal { background: #9ac0ff18; color: var(--blue); }
+.phrasal-study { margin-top: 16px; }
+.phrasal-study h3 { font-size: 16px; margin: 0 0 8px; }
+.phrasal-study p { margin: 0 0 6px; }
+.phrasal-study ul { padding-inline-start: 20px; margin: 8px 0 0; }
+.phrasal-study li + li { margin-top: 6px; }
+.phrasal-study [lang="en-US"] { color: var(--text); font-weight: 650; }
+.flash-context:not(:empty) { margin-top: 12px; max-width: 38ch; font-size: 14px; }

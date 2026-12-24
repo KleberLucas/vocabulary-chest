@@ -4,6 +4,14 @@
   const norm = value => String(value ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[’']/g,'').replace(/[–—-]/g,' ').replace(/[^a-z0-9\s]/g,' ').replace(/\s+/g,' ').trim();
   const isMode = type => type === 'image-write' || type === 'image-choice';
   function imagesFor(word, selectedTopics = [], logic='any') {
+    if (word.pos === 'phrasal') {
+      const image = window.BAU_PHRASAL_IMAGES?.[word.id];
+      if (image?.status !== 'approved' || !/^assets\/images\/phrasals\/[a-z0-9-]+\.webp$/.test(image.path)) return [];
+      const matches = !selectedTopics.length || (logic==='all'
+        ? selectedTopics.every(id=>word.topics.includes(id))
+        : selectedTopics.some(id=>word.topics.includes(id)));
+      return matches ? [image] : [];
+    }
     const first = window.BAU_IMAGES?.images?.[word.id];
     if (word.pos !== 'noun' || !first) return [];
     // v1 is one representation; v2 keeps it as the default and appends variants.
@@ -16,7 +24,7 @@
   const chooseImage = (word,topics=[],logic='any',random=Math.random)=>{
     const eligible=imagesFor(word,topics,logic);return eligible[Math.min(eligible.length-1,Math.floor(random()*eligible.length))]||null;
   };
-  const forms = (word, image) => [...new Set([word.en, ...(image?.acceptedAnswers || [])].map(norm))];
+  const forms = (word, image) => [...new Set([word.en, ...(word.acceptedEnglish || []), ...(image?.acceptedAnswers || [])].map(norm))];
   function coverageFor(words, topics) {
     const categories = topics.filter(t=>t.pos==='noun').map(t=>({id:t.id,total:0,approved:0}));
     const byTopic = new Map(categories.map(t=>[t.id,t]));
@@ -38,6 +46,10 @@
       categoriesComplete:categories.filter(c=>c.total>0&&c.approved===c.total).length};
   }
   function options(word, image, words, shuffle) {
+    if (word.pos === 'phrasal') {
+      const reviewed = new Set(image.distractorIds || []);
+      return window.BauPhrasals.choices(word, words.filter(w=>reviewed.has(w.id)), true, norm, shuffle);
+    }
     const valid = new Set(forms(word,image));
     const generic=new Set(['object','thing','item','stuff','animal','creature','bird','plant','food','fruit','vegetable','vehicle','clothing','furniture','tool','instrument','insect','person','building']);
     const translations = new Set(word.pt.map(norm));

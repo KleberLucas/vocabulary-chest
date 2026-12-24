@@ -1,13 +1,16 @@
-/* Baú de Vocabulário V2.5 — aplicativo 100% client-side, sem bibliotecas e sem rede. */
+/* Baú de Vocabulário V2.7 — aplicativo 100% client-side, sem bibliotecas e sem rede. */
 (() => {
   'use strict';
   const TIER_LABEL = { common: 'Comum', intermediate: 'Intermediária', rare: 'Avançada' };
-  const POS_LABEL = { adjective: 'Adjetivo', adverb: 'Advérbio', noun:'Substantivo' };
-  const POS_PLURAL = { adjective:'Adjetivos', adverb:'Advérbios', noun:'Substantivos' };
-  const TOPICS = [...(window.BAU_NOUN_TOPICS || []).map(({id,label,tier})=>({id,label,tier,pos:'noun'})), ...(window.BAU_MODIFIER_TOPICS || []).map(({id,label,pos})=>({id,label,pos}))];
+  const POS_LABEL = { adjective: 'Adjetivo', adverb: 'Advérbio', noun:'Substantivo', phrasal:'Phrasal verb' };
+  const POS_PLURAL = { adjective:'Adjetivos', adverb:'Advérbios', noun:'Substantivos', phrasal:'Phrasal Verbs' };
+  const phrasals = window.BauPhrasals;
+  const phrasalWords = phrasals?.words || [];
+  const TOPICS = [...(window.BAU_NOUN_TOPICS || []).map(({id,label,tier})=>({id,label,tier,pos:'noun'})), ...(window.BAU_MODIFIER_TOPICS || []).map(({id,label,pos})=>({id,label,pos})), ...(phrasals?.topics || [])];
   const topicById = new Map(TOPICS.map(t=>[t.id,t]));
   const TIER_ORDER = ['common', 'intermediate', 'rare'];
-  const POS_ORDER = ['adjective', 'adverb', 'noun'];
+  const LEGACY_POS = ['adjective', 'adverb', 'noun'];
+  const POS_ORDER = [...LEGACY_POS, ...(phrasalWords.length?['phrasal']:[])];
   const STORE_KEY = 'bau-de-vocabulario-v2-state';
   const LEGACY_STORE_KEY = 'bau-de-vocabulario-v1-state';
   const DAY = 86_400_000;
@@ -21,6 +24,7 @@
   const pick = a => a[Math.floor(Math.random() * a.length)];
   const fmt = v => Number(v || 0).toLocaleString('pt-BR');
   const visual = window.BauVisual;
+  const sentenceModel = window.BauSentences;
   const imageMode = type => visual?.isMode(type) || false;
   const imageOf = (w, topics=[],logic='any') => visual?.imageFor(w,topics,logic) || null;
   const imagePercent = n => n.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})+'%';
@@ -41,7 +45,7 @@
   ]);
   const words = [];
   const wordMap = new Map();
-  for (const pos of POS_ORDER) for (const tier of TIER_ORDER) {
+  for (const pos of LEGACY_POS) for (const tier of TIER_ORDER) {
     const block = window.BAU_RAW?.[pos]?.[tier] || '';
     for (const rawLine of block.split(/\r?\n/)) {
       const line = rawLine.trim();
@@ -87,6 +91,10 @@
   words.forEach(w=>{if(!w.topics) w.topics=[];});
   for(const t of window.BAU_MODIFIER_TOPICS || []) for(const en of t.words){
     const w=wordMap.get(`${t.pos}:${en}`); if(w&&!w.topics.includes(t.id))w.topics.push(t.id);
+  }
+  for (const word of phrasalWords) {
+    words.push(word);
+    wordMap.set(word.id, word);
   }
   const topicWords = new Map(TOPICS.map(t=>[t.id,words.filter(w=>w.topics.includes(t.id))]));
   // Ordenação global: todas as comuns, depois intermediárias, depois avançadas;
@@ -142,7 +150,7 @@
   // → cor → origem → material → finalidade. Existem exceções reais e variações naturais.
   const validPuzzles = ORDER_PUZZLES.filter(p => p.adjectives.every(a => wordMap.has(`adjective:${a.toLowerCase()}`)));
 
-  const defaultState = () => ({ overrides:{},stats:{},cards:{},daily:{},history:[],filters:{quizTopics:[],flashTopics:[],libraryTopics:[],quizTopicLogic:'any',flashTopicLogic:'any',libraryTopicLogic:'any',quizScope:'active',quizTier:'all',flashTier:'all'},theme:'dark',lastQuizAudit:null });
+  const defaultState = () => ({ overrides:{},stats:{},cards:{},daily:{},history:[],filters:{quizTopics:[],flashTopics:[],libraryTopics:[],quizTopicLogic:'any',flashTopicLogic:'any',libraryTopicLogic:'any',quizScope:'active',quizTier:'all',flashTier:'all'},theme:'dark',lastQuizAudit:null,sentences:sentenceModel.defaults() });
   function readState() {
     try {
       const raw = JSON.parse(localStorage.getItem(STORE_KEY) || localStorage.getItem(LEGACY_STORE_KEY));
@@ -154,7 +162,8 @@
         history: Array.isArray(raw.history) ? raw.history.slice(-5000) : [],
         filters: {...defaultState().filters,...(raw.filters && typeof raw.filters==='object' ? raw.filters : {})},
         theme: raw.theme === 'light' ? 'light' : 'dark',
-        lastQuizAudit: raw.lastQuizAudit && Array.isArray(raw.lastQuizAudit.records) ? raw.lastQuizAudit : null
+        lastQuizAudit: raw.lastQuizAudit && Array.isArray(raw.lastQuizAudit.records) ? raw.lastQuizAudit : null,
+        sentences: sentenceModel.restore(raw.sentences)
       };
     } catch (e) { /* Sessão nova se dados locais estiverem corrompidos. */ }
     return defaultState();
@@ -170,11 +179,23 @@
   let toastTimer = null;
   let modalOnConfirm = null;
   let skipChipClickUntil = 0;
-  const trackingQuiz = () => session && (session.exhaustive || imageMode(session.mode));
+  const trackingQuiz = () => session && (session.exhaustive || session.types.some(imageMode));
 
   function save() {
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
-    catch (e) { toast('Não foi possível salvar no armazenamento local. Faça um backup.', true); }
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify(state));
+      return true;
+    } catch (e) {
+      toast('Não foi possível salvar no armazenamento local. Faça um backup.', true);
+      return false;
+    }
+  }
+  function replaceState(next) {
+    const previous = state;
+    state = next;
+    if (save()) return true;
+    state = previous;
+    return false;
   }
   const active = w => Object.hasOwn(state.overrides, w.id) ? state.overrides[w.id] === true : w.tier === 'common';
   const activeWords = (pos = 'all') => words.filter(w => active(w) && (pos === 'all' || w.pos === pos));
@@ -190,11 +211,10 @@
     return {key:'new',label:'Não estudada',pct:0};
   }
   const mastered = () => words.filter(w=>masteryOf(w.id).key==='mastered').length;
-  const learned = () => words.filter(w=>masteryOf(w.id).key==='strong').length;
   const topicMatch = (w, ids, logic='any') => !ids?.length || (logic==='all' ? ids.every(id=>w.topics.includes(id)) : ids.some(id=>w.topics.includes(id)));
   const selectedTopics = key => Array.isArray(state.filters[key+'Topics']) ? state.filters[key+'Topics'].filter(id=>topicById.has(id)) : [];
   const sectionPos = key => $('#'+({quiz:'quizPos',flash:'flashPos',library:'wordPos'}[key])).value;
-  const visibleTopics = key => {const pos=sectionPos(key),classify=key==='quiz'&&$('#quizMode').value==='classify';return TOPICS.filter(t=>(pos==='all'||t.pos===pos)&&!(classify&&t.pos==='noun'));};
+  const visibleTopics = key => {const pos=sectionPos(key),classify=key==='quiz'&&$('#quizMode').value==='classify';return TOPICS.filter(t=>(t.pos===pos || (pos==='all'&&(key==='library'||t.pos!=='phrasal'))) && !(classify&&t.pos==='noun'));};
   const effectiveTopics = key => {const visible=new Set(visibleTopics(key).map(t=>t.id));return selectedTopics(key).filter(id=>visible.has(id));};
   const sessionTier = key => TIER_ORDER.includes(state.filters[key+'Tier'])?state.filters[key+'Tier']:'all';
   const topicLogic = key => state.filters[key+'TopicLogic']==='all' ? 'all' : 'any';
@@ -203,7 +223,7 @@
   const filteredActiveWords = (pos,section) => {
     const pool = section === 'quiz' && quizScope() === 'all' ? words : activeWords();
     const ids=effectiveTopics(section), tier=sessionTier(section);
-    return pool.filter(w => (pos==='all' || w.pos===pos) && (tier==='all'||w.tier===tier) && topicMatch(w,ids,topicLogic(section)));
+    return pool.filter(w => (w.pos===pos || (pos==='all'&&w.pos!=='phrasal')) && (tier==='all'||w.tier===tier) && topicMatch(w,ids,topicLogic(section)));
   };
   function sortByScore(a,b,method) {
     const A=statOf(a.id),B=statOf(b.id), nA=(A.correct||0)+(A.wrong||0),nB=(B.correct||0)+(B.wrong||0);
@@ -272,7 +292,13 @@
     if (currentPage === 'ranking') renderRanking();
     renderQuizAvailability();
   }
-  const labels = { home: 'Visão geral', quiz: 'Praticar', flash: 'Flashcards', library: 'Meu vocabulário', ranking:'Placar de palavras', stats: 'Estatísticas', settings: 'Configurações', images:'Imagens e créditos' };
+  const labels = { home: 'Visão geral', quiz: 'Praticar', flash: 'Flashcards', library: 'Meu vocabulário', ranking:'Placar de palavras', stats: 'Estatísticas', settings: 'Configurações', images:'Imagens e créditos',
+    sentences: 'Sentence Chest', 'sentence-settings': 'Configurar frases', 'sentence-stats': 'Estatísticas de frases' };
+  const sentenceView = sentenceModel.mount({
+    getState: () => state.sentences,
+    update: sentences => replaceState({ ...state, sentences }),
+    shuffle, fmt, escapeHTML, normalize, confirmAction
+  });
   function openPage(page) {
     if (!labels[page]) return;
     currentPage = page;
@@ -288,6 +314,14 @@
     else if (page === 'ranking') renderRanking();
     else if (page === 'flash') startFlash();
     else if (page === 'images') visual.renderCoverage();
+    else if (page === 'sentences') sentenceView.renderPractice();
+    else if (page === 'sentence-settings') sentenceView.renderSettings();
+    else if (page === 'sentence-stats') sentenceView.renderStats();
+    if (page.startsWith('sentence')) {
+      const heading = $(`#page-${page} h1`);
+      heading.tabIndex = -1;
+      heading.focus({preventScroll:true});
+    }
     window.scrollTo({ top: 0, behavior: 'instant' });
   }
   function renderGlobal() {
@@ -301,7 +335,7 @@
   function renderHome() {
     const count = activeWords().length;
     $('#homeStats').innerHTML = [
-      statCard('book', '', 'Palavras no baú', fmt(words.length), `${fmt(words.filter(w=>w.pos==='noun').length)} substantivos · ${fmt(words.filter(w=>w.pos==='adjective').length)} adjetivos · ${fmt(words.filter(w=>w.pos==='adverb').length)} advérbios`),
+      statCard('book', '', 'Palavras no baú', fmt(words.length), `${fmt(words.filter(w=>w.pos==='noun').length)} substantivos · ${fmt(words.filter(w=>w.pos==='adjective').length)} adjetivos · ${fmt(words.filter(w=>w.pos==='adverb').length)} advérbios${phrasalWords.length?` · ${fmt(phrasalWords.length)} sentidos de phrasal verbs`:''}`),
       statCard('spark', 'mint', 'Ativas para estudar', fmt(count), 'Você decide o que aparece'),
       statCard('target', 'peach', 'Precisão nos treinos', `${accuracy()}%`, `${fmt(totalAttempts())} respostas registradas`),
       statCard('flame', 'blue', 'Sequência de estudo', `${streak()} dia${streak()===1?'':'s'}`, 'Dias seguidos com prática')
@@ -337,7 +371,7 @@
     const pos=$('#wordPos').value,tier=$('#wordTier').value,visibility=$('#wordState').value;
     const imageFilter=$('#wordImage').value,masteryFilter=$('#wordMastery').value,topics=effectiveTopics('library'),logic=topicLogic('library');
     const listImage=w=>imageOf(w,topics,logic);
-    const match=words.filter(w=>(imageFilter==='all'||(imageFilter==='with'?!!listImage(w):w.pos==='noun'&&!listImage(w)))&&(pos==='all'||w.pos===pos)&&(tier==='all'||w.tier===tier)&&(visibility==='all'||active(w)===(visibility==='on'))&&(!query||normalize(w.en).includes(query)||w.pt.some(t=>normalize(t).includes(query)))&&topicMatch(w,topics,logic)&&(masteryFilter==='all'||masteryOf(w.id).key===masteryFilter));
+    const match=words.filter(w=>(imageFilter==='all'||(imageFilter==='with'?!!listImage(w):(w.pos==='noun'||w.pos==='phrasal')&&!listImage(w)))&&(pos==='all'||w.pos===pos)&&(tier==='all'||w.tier===tier)&&(visibility==='all'||active(w)===(visibility==='on'))&&(!query||normalize(w.en).includes(query)||w.pt.some(t=>normalize(t).includes(query)))&&topicMatch(w,topics,logic)&&(masteryFilter==='all'||masteryOf(w.id).key===masteryFilter));
     const sort=$('#wordSort').value;
     if(sort!=='frequency')match.sort((a,b)=>sortByScore(a,b,sort));
     const shown=match.slice(0,listLimit);
@@ -347,8 +381,8 @@
       lastTier=w.tier;
       const st=statOf(w.id);
       const hasImage=!!listImage(w), imageLabel=hasImage?'Com imagem disponível':'Sem imagem disponível';
-      const badge=w.pos!=='noun'?'':hasImage?`<button type="button" class="visual-badge word-image-state" data-word-detail="${escapeHTML(w.id)}" title="${imageLabel}" aria-label="${imageLabel}: ${escapeHTML(w.en)}. Ver imagem e histórico">${imageIcon}</button>`:`<span class="word-image-state no-image" role="img" title="${imageLabel}" aria-label="${imageLabel}: ${escapeHTML(w.en)}">${imageIcon}<span aria-hidden="true">−</span></span>`;
-      return header+`<div class="word-row v2-word-row"><div><div class="word-main"><strong class="word-name">${escapeHTML(w.en)}</strong>${badge}<button type="button" class="word-sound" data-speak="${escapeHTML(w.id)}" aria-label="Ouvir ${escapeHTML(w.en)}">${icon('sound')}</button></div><div class="word-translation" title="${escapeHTML(w.pt.join('; '))}">${escapeHTML(w.pt.slice(0,3).join(' · '))}</div>${topicShort(w)}</div><div class="word-class"><span class="pill ${w.pos}">${POS_LABEL[w.pos]}</span></div><span class="pill ${w.tier}">${TIER_LABEL[w.tier]}</span><button class="score-cell" data-word-detail="${escapeHTML(w.id)}" title="Ver histórico detalhado"><strong class="correct-count">✓ ${fmt(st.correct)}</strong><span class="wrong-count">✕ ${fmt(st.wrong)}</span>${scoreChip(w)}</button><button class="toggle ${active(w)?'on':''}" type="button" data-word-toggle="${escapeHTML(w.id)}" role="switch" aria-checked="${active(w)}" aria-label="${active(w)?'Desativar':'Ativar'} ${escapeHTML(w.en)}"></button></div>`;
+      const badge=w.pos!=='noun'&&w.pos!=='phrasal'?'':hasImage?`<button type="button" class="visual-badge word-image-state" data-word-detail="${escapeHTML(w.id)}" title="${imageLabel}" aria-label="${imageLabel}: ${escapeHTML(w.en)}. Ver imagem e histórico">${imageIcon}</button>`:`<span class="word-image-state no-image" role="img" title="${imageLabel}" aria-label="${imageLabel}: ${escapeHTML(w.en)}">${imageIcon}<span aria-hidden="true">−</span></span>`;
+      return header+`<div class="word-row v2-word-row"><div><div class="word-main"><strong class="word-name">${escapeHTML(w.en)}</strong>${badge}<button type="button" class="word-sound" data-speak="${escapeHTML(w.id)}" aria-label="Ouvir ${escapeHTML(w.en)}">${icon('sound')}</button></div><div class="word-translation" title="${escapeHTML(w.pt.join('; '))}">${escapeHTML(w.pt.slice(0,3).join(' · '))}</div>${topicShort(w)}</div><div class="word-class"><span class="pill ${w.pos}">${POS_LABEL[w.pos]}</span></div><span class="pill ${w.tier}">${TIER_LABEL[w.tier]}</span><button class="score-cell" data-word-detail="${escapeHTML(w.id)}" title="Ver histórico detalhado"><strong class="correct-count">✓ ${fmt(st.correct)}</strong><span class="wrong-count">✕ ${fmt(st.wrong)}</span>${scoreChip(w)}</button><button class="toggle ${active(w)?'on':''}" type="button" data-word-toggle="${escapeHTML(w.id)}" role="switch" aria-checked="${active(w)}" aria-label="${active(w)?'Desativar':'Ativar'} ${escapeHTML(w.en)}${w.pos==='phrasal'?' · '+escapeHTML(w.pt[0]):''}"></button></div>`;
     }).join(''):`<div class="empty-state"><h3>Nenhuma palavra encontrada</h3><p>Ajuste os filtros, a combinação de temas ou suas palavras ativas.</p></div>`;
     $('#wordListingCount').textContent=`Exibindo ${fmt(shown.length)} de ${fmt(match.length)} palavras`;
     $('#loadMoreWords').classList.toggle('hidden',match.length<=listLimit);
@@ -380,8 +414,10 @@
   function rankingWords() {
     const q=normalize($('#rankSearch').value),pos=$('#rankPos').value,tier=$('#rankTier').value;
     const mode=$('#rankVisual').value,method=$('#rankSort').value;
-    const matches=w=>mode==='with'?!!imageOf(w):mode==='without'?w.pos==='noun'&&!imageOf(w):mode==='never'?w.pos==='noun'&&!visual.visualStats(statOf(w.id)).attempts:mode==='difficult'?visual.visualStats(statOf(w.id)).wrong>0:mode==='visual'?w.pos==='noun':true;
-    return words.filter(w=>matches(w)&&(pos==='all'||pos===w.pos)&&(tier==='all'||tier===w.tier)&&(!q||normalize(w.en).includes(q)||w.pt.some(t=>normalize(t).includes(q)))).sort((a,b)=>{
+    const topic = pos==='phrasal' ? $('#rankTopic').value : 'all';
+    const visualClass=w=>w.pos==='noun'||w.pos==='phrasal';
+    const matches=w=>mode==='with'?!!imageOf(w):mode==='without'?visualClass(w)&&!imageOf(w):mode==='never'?visualClass(w)&&!visual.visualStats(statOf(w.id)).attempts:mode==='difficult'?visual.visualStats(statOf(w.id)).wrong>0:mode==='visual'?visualClass(w):true;
+    return words.filter(w=>matches(w)&&(pos==='all'||pos===w.pos)&&(topic==='all'||w.topics.includes(topic))&&(tier==='all'||tier===w.tier)&&(!q||normalize(w.en).includes(q)||w.pt.some(t=>normalize(t).includes(q)))).sort((a,b)=>{
       if(mode==='difficult')return visual.visualStats(statOf(b.id)).wrong-visual.visualStats(statOf(a.id)).wrong||a.en.localeCompare(b.en);
       if(mode==='visual'){
         const A=visual.visualStats(statOf(a.id)),B=visual.visualStats(statOf(b.id)),sort=method;
@@ -391,19 +427,27 @@
     });
   }
   function renderRanking(){
-    const attempted=words.filter(w=>(statOf(w.id).correct||0)+(statOf(w.id).wrong||0)>0).length;
+    const phrasalRank = $('#rankPos').value==='phrasal';
+    const topicSelect = $('#rankTopic');
+    topicSelect.hidden = !phrasalRank;
+    const rankTopic = topicSelect.value;
+    const collection = phrasalRank ? phrasalWords.filter(w=>rankTopic==='all'||w.topics.includes(rankTopic)) : words;
+    const stats = collection.map(w=>statOf(w.id));
+    const attempted = stats.filter(s=>(s.correct||0)+(s.wrong||0)>0).length;
+    const correct = phrasalRank ? stats.reduce((sum,s)=>sum+(Number(s.correct)||0),0) : totalCorrect();
+    const attempts = phrasalRank ? stats.reduce((sum,s)=>sum+(Number(s.correct)||0)+(Number(s.wrong)||0),0) : totalAttempts();
     $('#rankSummary').innerHTML=[
-      statCard('target','','Palavras praticadas',fmt(attempted),`de ${fmt(words.length)} no banco`),
-      statCard('check','mint','Dominadas',fmt(mastered()),'12+ acertos · 90%+ precisão'),
-      statCard('spark','peach','Quase dominadas',fmt(learned()),'6+ acertos · 80%+ precisão'),
-      statCard('chart','blue','Acertos nos quizzes',fmt(totalCorrect()),`${fmt(totalAttempts())} tentativas totais`)
+      statCard('target','','Palavras praticadas',fmt(attempted),`de ${fmt(collection.length)} ${phrasalRank?'nesta seleção':'no banco'}`),
+      statCard('check','mint','Dominadas',fmt(collection.filter(w=>masteryOf(w.id).key==='mastered').length),'12+ acertos · 90%+ precisão'),
+      statCard('spark','peach','Quase dominadas',fmt(collection.filter(w=>masteryOf(w.id).key==='strong').length),'6+ acertos · 80%+ precisão'),
+      statCard('chart','blue','Acertos nos quizzes',fmt(correct),`${fmt(attempts)} tentativas totais`)
     ].join('');
-    const visualTotals=Object.values(state.stats).reduce((sum,s)=>{const v=visual.visualStats(s);sum.correct+=v.correct;sum.wrong+=v.wrong;return sum;},{correct:0,wrong:0});
+    const visualTotals=(phrasalRank?stats:Object.values(state.stats)).reduce((sum,s)=>{const v=visual.visualStats(s);sum.correct+=v.correct;sum.wrong+=v.wrong;return sum;},{correct:0,wrong:0});
     $('#rankSummary').insertAdjacentHTML('beforeend',statCard('grid','mint','Reconhecimento visual',`${visualTotals.correct+visualTotals.wrong?Math.round(100*visualTotals.correct/(visualTotals.correct+visualTotals.wrong)):0}%`,`${fmt(visualTotals.correct)} acertos · ${fmt(visualTotals.wrong)} erros por imagem`));
     const all=rankingWords(),shown=all.slice(0,rankLimit);
     $('#rankRows').innerHTML=shown.map((w,i)=>{
       const st=['visual','difficult','never'].includes($('#rankVisual').value)?visual.visualStats(statOf(w.id)):statOf(w.id),n=(st.correct||0)+(st.wrong||0),pct=n?Math.round(100*(st.correct||0)/n):0;
-      return `<div class="rank-row"><span class="rank-index">${fmt(i+1).padStart(2,'0')}</span><div class="rank-word"><button type="button" data-word-detail="${escapeHTML(w.id)}" class="rank-word-name">${escapeHTML(w.en)}</button><span>${escapeHTML(w.pt.slice(0,2).join(' · '))} ${w.topics.length?' · '+escapeHTML((topicById.get(w.topics[0])||{}).label||''):''}</span></div><div class="rank-numbers"><strong>✓ ${fmt(st.correct)}</strong><span>✕ ${fmt(st.wrong)} · ${pct}%</span></div><div class="rank-mastery">${['visual','never','difficult'].includes($('#rankVisual').value)?`<span class="mastery-badge">${n?`Visual: ${pct}%`:'Nunca praticada visualmente'}</span>`:scoreChip(w)}</div><button class="toggle ${active(w)?'on':''}" type="button" data-word-toggle="${escapeHTML(w.id)}" role="switch" aria-checked="${active(w)}" aria-label="${active(w)?'Desativar':'Ativar'} ${escapeHTML(w.en)}"></button></div>`;
+      return `<div class="rank-row"><span class="rank-index">${fmt(i+1).padStart(2,'0')}</span><div class="rank-word"><button type="button" data-word-detail="${escapeHTML(w.id)}" class="rank-word-name">${escapeHTML(w.en)}</button><span>${escapeHTML(w.pt.slice(0,2).join(' · '))} ${w.topics.length?' · '+escapeHTML((topicById.get(w.topics[0])||{}).label||''):''}</span></div><div class="rank-numbers"><strong>✓ ${fmt(st.correct)}</strong><span>✕ ${fmt(st.wrong)} · ${pct}%</span></div><div class="rank-mastery">${['visual','never','difficult'].includes($('#rankVisual').value)?`<span class="mastery-badge">${n?`Visual: ${pct}%`:'Nunca praticada visualmente'}</span>`:scoreChip(w)}</div><button class="toggle ${active(w)?'on':''}" type="button" data-word-toggle="${escapeHTML(w.id)}" role="switch" aria-checked="${active(w)}" aria-label="${active(w)?'Desativar':'Ativar'} ${escapeHTML(w.en)}${w.pos==='phrasal'?' · '+escapeHTML(w.pt[0]):''}"></button></div>`;
     }).join('')||`<div class="empty-state"><h3>Nenhuma palavra encontrada</h3><p>Altere a pesquisa ou os filtros.</p></div>`;
     $('#rankCount').textContent=`Exibindo ${fmt(shown.length)} de ${fmt(all.length)} palavras`;
     $('#moreRanks').classList.toggle('hidden',shown.length>=all.length);
@@ -414,7 +458,8 @@
     const fdate=x=>Number(x)?new Date(x).toLocaleString('pt-BR'):'Ainda não registrado';
     $('#wordDetailContent').innerHTML=`<span class="eyebrow small">HISTÓRICO INDIVIDUAL</span><h2 id="wordDetailTitle">${escapeHTML(w.en)}</h2><p>${escapeHTML(w.pt.join(' · '))}</p><div class="detail-tags"><span class="pill ${w.pos}">${POS_LABEL[w.pos]}</span><span class="pill ${w.tier}">${TIER_LABEL[w.tier]}</span>${scoreChip(w)}</div>${w.topics.length?`<p class="detail-topics">Assuntos: ${w.topics.map(t=>escapeHTML(topicById.get(t)?.label||t)).join(' · ')}</p>`:''}<div class="detail-numbers"><div><strong>${fmt(st.correct)}</strong><span>Acertos no quiz</span></div><div><strong>${fmt(st.wrong)}</strong><span>Erros no quiz</span></div><div><strong>${n?Math.round(100*st.correct/n):0}%</strong><span>Precisão</span></div><div><strong>${fmt(st.flashKnown)}</strong><span>Lembrado nos cards</span></div></div><div class="detail-metadata"><p><b>Sequência atual:</b> ${fmt(st.currentStreak)} · <b>Melhor sequência:</b> ${fmt(st.bestStreak)}</p><p><b>Última tentativa:</b> ${fdate(st.lastAttempt)}</p><p><b>Último acerto:</b> ${fdate(st.lastCorrect)}</p><p><b>Flashcards marcados difíceis:</b> ${fmt(st.flashHard)}</p></div><h3>Últimas tentativas</h3><div class="detail-history">${history.length?history.map(x=>`<div><span class="history-mark ${x.correct?'yes':'no'}">${x.correct?'✓':'✕'}</span><span>${escapeHTML({'write-en':'Digitação PT → EN','write-pt':'Digitação EN → PT','choice-en':'Alternativas PT → EN','choice-pt':'Alternativas EN → PT','image-write':'Imagem → Digitar','image-choice':'Imagem → Múltipla escolha','classify':'Classe gramatical','order':'Ordem de adjetivos'}[x.type]||x.type)}</span><time>${fdate(x.time)}</time></div>`).join(''):'<p>Sem eventos individuais nesta versão. Acertos importados da V1 continuam no placar, mesmo sem data.</p>'}</div><div class="detail-bottom"><button class="btn btn-outline" data-word-toggle="${escapeHTML(w.id)}" aria-checked="${active(w)}">${active(w)?'Desativar palavra':'Ativar palavra'}</button><button class="btn btn-primary" data-speak="${escapeHTML(w.id)}">Ouvir pronúncia ${icon('sound')}</button></div>`;
     $('#wordDetailModal').classList.remove('hidden');$('#wordDetailClose').focus();
-    if(w.pos==='noun'){
+    if(w.pos==='phrasal') $('#wordDetailContent .detail-tags').insertAdjacentHTML('afterend', phrasalStudy(w));
+    if(w.pos==='noun'||w.pos==='phrasal'){
       const v=visual.visualStats(st),context=currentPage==='library'?effectiveTopics('library'):[],logic=currentPage==='library'?topicLogic('library'):'any';
       const images=visual.imagesFor(w,context,logic);
       const block=document.createElement('section');block.className='visual-detail';
@@ -438,22 +483,27 @@
     const top=words.filter(w=>(statOf(w.id).correct||0)>0).sort((a,b)=>(statOf(b.id).correct||0)-(statOf(a.id).correct||0)).slice(0,8);
     $('#statsTopWords').innerHTML=top.length?top.map(w=>`<button type="button" class="top-word-card" data-word-detail="${escapeHTML(w.id)}"><span><strong>${escapeHTML(w.en)}</strong><small>${escapeHTML(w.pt[0])}</small></span><b>✓ ${fmt(statOf(w.id).correct)}</b></button>`).join(''):'<p>Após seus primeiros quizzes, suas palavras mais acertadas aparecerão aqui.</p>';
   }
+  function phrasalStudy(word) {
+    return `<section class="phrasal-study"><h3>Sentido e uso</h3><p>${escapeHTML(word.meaning)}</p><p>${escapeHTML(word.construction)} · ${escapeHTML(word.transitivity)} · ${escapeHTML(word.separability)} · ${word.level} estimado</p><p>${escapeHTML(word.pronouns)}</p><ul>${word.examples.map(example=>`<li><span lang="en-US">${escapeHTML(example.en)}</span><br>${escapeHTML(example.pt)}</li>`).join('')}</ul></section>`;
+  }
   // --- Quizzes ------------------------------------------------------------
   function eligiblePuzzles(){const targets=new Set(filteredActiveWords('adjective','quiz').map(w=>w.id));return validPuzzles.filter(p=>{const ws=p.adjectives.map(en=>wordMap.get(`adjective:${en.toLowerCase()}`));return ws.every(w=>quizScope()==='all'||active(w))&&ws.some(w=>targets.has(w.id));});}
   function quizCandidates(type,pos){
-    if(imageMode(type)){const topics=effectiveTopics('quiz'),logic=topicLogic('quiz');return filteredActiveWords('noun','quiz').filter(w=>visual.imagesFor(w,topics,logic).some(image=>type!=='image-choice'||visual.options(w,image,words,shuffle).length>1));}
-    if(type==='order')return pos==='adverb'||pos==='noun'||($('#quizMode').value==='mixed'&&(effectiveTopics('quiz').length||sessionTier('quiz')!=='all'))?[]:eligiblePuzzles();
+    if(imageMode(type)){const topics=effectiveTopics('quiz'),logic=topicLogic('quiz');return filteredActiveWords(pos==='phrasal'?'phrasal':'noun','quiz').filter(w=>visual.imagesFor(w,topics,logic).some(image=>type!=='image-choice'||visual.options(w,image,words,shuffle).length>1));}
+    if(type==='order')return pos==='adverb'||pos==='noun'||pos==='phrasal'||($('#quizMode').value==='mixed'&&(effectiveTopics('quiz').length||sessionTier('quiz')!=='all'))?[]:eligiblePuzzles();
     if(type==='classify')return pos!=='all'?[]:filteredActiveWords('all','quiz').filter(w=>(w.pos==='adjective'||w.pos==='adverb')&&ambiguity.get(normalize(w.en)).size===1&&!ambiguousForClassify.has(normalize(w.en)));
     return filteredActiveWords(pos,'quiz');
   }
   // Cada grafia inglesa selecionada gera uma questão BASE obrigatória.
   // Homógrafos entre classes são consolidados, mas palavras com o mesmo
   // significado (father/dad) continuam entradas diferentes e nunca se substituem.
+  // Phrasal verbs usam o ID do sentido para preservar cartões homógrafos.
+  const quizWordKey = word => word.pos==='phrasal' ? word.id : normalize(word.en);
   function exhaustiveUniquePool(mode, pos) {
     const candidates = mode === 'classify' || imageMode(mode) ? quizCandidates(mode, pos) : filteredActiveWords(pos, 'quiz');
     const unique = new Map();
     for (const word of candidates) {
-      const key = normalize(word.en);
+      const key = quizWordKey(word);
       if (key && !unique.has(key)) unique.set(key, word);
     }
     return [...unique.values()];
@@ -465,7 +515,7 @@
   function synonymExtras(pool, mode) {
     if (mode !== 'write-en' && mode !== 'choice-en' && mode !== 'mixed') return [];
     const meanings = new Map();
-    for (const w of pool) for (const pt of w.pt) {
+    for (const w of pool.filter(word=>word.pos!=='phrasal')) for (const pt of w.pt) {
       const key = `${w.pos}:${normalize(pt)}`;
       if (!normalize(pt)) continue;
       if (!meanings.has(key)) meanings.set(key, {pt,words:new Map()});
@@ -484,15 +534,20 @@
   }
   const auditKey = item => item.type === 'order'
     ? `ordem:${item.puzzle.noun}|${item.puzzle.adjectives.join(',')}`
-    : item.kind === 'synonym-extra' ? `extra:${item.extraKey}` : `base:${normalize(item.word.en)}`;
+    : item.kind === 'synonym-extra' ? `extra:${item.extraKey}` : `base:${quizWordKey(item.word)}`;
   function availableTypes(pos,mode){
-    const possible=mode==='mixed'?['write-en','write-pt','choice-en','choice-pt','classify','order']:[mode];
+    const formats = pos==='phrasal'?['image-write','image-choice']:['classify','order'];
+    const possible=mode==='mixed'?['write-en','write-pt','choice-en','choice-pt',...formats]:[mode];
     return possible.filter(type=>quizCandidates(type,pos).length>0);
   }
   function renderQuizAvailability() {
     const mode = $('#quizMode').value;
     const posSel = $('#quizPos');
-    if (imageMode(mode)) { posSel.value = 'noun'; posSel.disabled = true; }
+    for (const option of posSel.options) option.disabled = imageMode(mode) && !['noun','phrasal'].includes(option.value);
+    if (imageMode(mode)) {
+      if (posSel.value!=='phrasal') posSel.value = 'noun';
+      posSel.disabled = !phrasalWords.length;
+    }
     else if (mode === 'order') { posSel.value = 'adjective'; posSel.disabled = true; }
     else if (mode === 'classify') { posSel.value = 'all'; posSel.disabled = true; }
     else posSel.disabled = false;
@@ -513,12 +568,13 @@
       ? `${info} · ${fmt(baseCount)} palavras/desafios obrigatórios + ${fmt(extraCount)} ${extraCount===1?'revisão extra':'revisões extras'} = ${fmt(baseCount+extraCount)} perguntas.`
       : info;
     if(imageMode(mode)) {
-      const eligible=quizCandidates(mode,'noun').length;
+      const eligible=quizCandidates(mode,posSel.value).length;
       $('#quizAvailable').textContent=`${fmt(eligible)} de ${fmt(basic)} palavras desta seleção possuem imagens disponíveis${mode==='image-choice'?' e alternativas seguras':''}. ${exhaustive?`${fmt(eligible)} perguntas · sem repetir.`:''}${eligible?'':' Nenhuma sessão visual disponível. Ajuste os filtros ou use um modo textual.'}`;
     }
     $('#quizLimitHelp').textContent = !exhaustive ? 'Escolha quantas perguntas quer responder.'
       : mode === 'order' ? 'Todas as combinações de ordem elegíveis são exibidas uma vez.'
       : `Cobertura integral: nenhuma palavra selecionada perde sua pergunta. Equivalências PT → EN podem gerar revisões extras, sem consumir vagas de outras palavras.${removedSameSpelling ? ` ${removedSameSpelling} homógrafo(s) entre classes consolidados.` : ''}`;
+    if(posSel.value==='phrasal'&&exhaustive&&!imageMode(mode)) $('#quizLimitHelp').textContent='Uma pergunta por sentido elegível, sem repetir.';
     if(imageMode(mode)&&exhaustive)$('#quizLimitHelp').textContent='Todas as palavras elegíveis com imagem · sem repetir. Uma pergunta por palavra; falhas técnicas aparecem na auditoria.';
     $('#quizScopeHelp').textContent = quizScope()==='all'
       ? 'Ignora a ativação das palavras apenas neste treino; mantém os assuntos selecionados e seu histórico intactos.'
@@ -552,9 +608,10 @@
     }
     const pool = exhaustiveUniquePool(mode, pos);
     const classifiable = new Set(types.includes('classify') ? quizCandidates('classify', 'all').map(w => w.id) : []);
+    const visualCandidates = new Map(types.filter(imageMode).map(type=>[type,new Set(quizCandidates(type,pos).map(word=>word.id))]));
     const base = pool.map(word => {
       const compatible = mode === 'mixed'
-        ? types.filter(type => type !== 'order' && (type !== 'classify' || classifiable.has(word.id)))
+        ? types.filter(type => type !== 'order' && (type !== 'classify' || classifiable.has(word.id)) && (!imageMode(type) || visualCandidates.get(type).has(word.id)))
         : [mode];
       return {type:pick(compatible), word,kind:'base'};
     });
@@ -590,7 +647,7 @@
   // esclarecemos que o alvo inglês é diferente com uma pista parcial.
   function portugueseCue(question) {
     const word=question.word;
-    if (!session.exhaustive) return {text:word.pt[0],hint:'',exact:false};
+    if (word.pos==='phrasal' || !session.exhaustive) return {text:word.pt[0],hint:'',exact:false};
     const cue = question.kind==='synonym-extra' ? question.ptCue
       : (word.pt.find(pt=>!session.usedPortugueseCues.has(`${word.pos}:${normalize(pt)}`)) || word.pt[0]);
     const key = `${word.pos}:${normalize(cue)}`;
@@ -610,7 +667,7 @@
     session.current = pickQuestion();
     if (!session.current) { finishQuiz(); return; }
     session.number++;
-    if (trackingQuiz()) session.trail.push({ number:session.number, key:auditKey(session.current), kind:session.current.kind||'base', ptCue:session.current.ptCue||'', en:session.current.type==='order'?session.current.puzzle.adjectives.join(' + '):session.current.word.en, pos:session.current.type==='order'?'order':session.current.word.pos, type:session.current.type, correct:null, presented:!imageMode(session.current.type), technicalFailure:false });
+    if (trackingQuiz()) session.trail.push({ number:session.number, key:auditKey(session.current), kind:session.current.kind||'base', ptCue:session.current.ptCue||'', en:session.current.type==='order'?session.current.puzzle.adjectives.join(' + '):session.current.word.en, pos:session.current.type==='order'?'order':session.current.word.pos, type:session.current.type, ...(session.current.word?.pos==='phrasal'?{id:session.current.word.id}:{}), correct:null, presented:!imageMode(session.current.type), technicalFailure:false });
     session.answered = false; session.selected = null;
     $('#feedback').classList.add('hidden');
     $('#feedback').classList.remove('error');
@@ -627,32 +684,37 @@
     const w = q.word;
     if(imageMode(q.type)) { renderVisualQuestion(q); return; }
     if (w && (q.type==='write-en' || q.type==='choice-en')) { const cue=portugueseCue(q); q.ptCue=cue.text; q.ptHint=cue.hint; q.exactTarget=cue.exact; if(session.exhaustive)session.trail[session.trail.length-1].ptCue=cue.text; }
+    const phrasalCue = w?.pos==='phrasal' ? (q.type.endsWith('-en')?w.meaning:w.examples[0].en) : '';
     if (q.type === 'write-en') {
       $('#questionPrompt').textContent = q.kind==='synonym-extra' ? `Revisão extra: como se diz “${q.ptCue}” em inglês?` : `Como se diz “${q.ptCue}” em inglês?`;
-      $('#questionHelp').textContent = `Digite a tradução do ${POS_LABEL[w.pos].toLowerCase()}. Todas as traduções cadastradas para este significado são aceitas. ${q.ptHint}`;
+      $('#questionHelp').textContent = `Digite a tradução do ${POS_LABEL[w.pos].toLowerCase()}. Todas as traduções cadastradas para este significado são aceitas. ${q.ptHint} ${phrasalCue}`;
       $('#questionBody').innerHTML = `<input id="answerInput" type="text" class="write-input" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Sua resposta em inglês..." aria-label="Resposta em inglês" />`;
       $('#answerInput').focus();
     } else if (q.type === 'write-pt') {
       $('#questionPrompt').textContent = `O que significa “${w.en}”?`;
-      $('#questionHelp').textContent = `Escreva em português. Sinônimos cadastrados são aceitos (acentos são opcionais).`;
+      $('#questionHelp').textContent = `Escreva em português. Sinônimos cadastrados são aceitos (acentos são opcionais). ${phrasalCue}`;
       $('#questionBody').innerHTML = `<input id="answerInput" type="text" class="write-input" autocomplete="off" placeholder="Sua resposta em português..." aria-label="Resposta em português" />`;
       $('#answerInput').focus();
     } else if (q.type === 'choice-en' || q.type === 'choice-pt') {
       const toEN = q.type === 'choice-en';
       $('#questionPrompt').textContent = toEN ? `Qual é a versão em inglês de “${q.ptCue}”?` : `Qual é o significado de “${w.en}”?`;
-      $('#questionHelp').textContent = `Selecione a alternativa correta. ${toEN?q.ptHint:''}`;
-      const others = shuffle(words.filter(x => x.pos === w.pos && x.id !== w.id && x.tier === w.tier && (toEN ? normalize(x.en) !== normalize(w.en) : normalize(x.pt[0]) !== normalize(w.pt[0]))));
-      const options = [w], usedLabels = new Set([normalize(toEN?w.en:w.pt[0])]);
-      for (const other of [...others, ...shuffle(words.filter(x=>x.pos===w.pos && x.tier!==w.tier && x.id !== w.id))]) {
-        if (options.length >= 4) break;
-        const label = normalize(toEN?other.en:other.pt[0]);
-        if (usedLabels.has(label)) continue;
-        // Evite alternativas que compartilhem um significado cadastrado.
-        if (toEN && normalizedPT.get(other.id).has(normalize(q.ptCue))) continue;
-        if (!toEN && normalizedPT.get(w.id).has(normalize(other.pt[0]))) continue;
-        usedLabels.add(label); options.push(other);
+      $('#questionHelp').textContent = `Selecione a alternativa correta. ${toEN?q.ptHint:''} ${phrasalCue}`;
+      if (w.pos==='phrasal') {
+        q.options = phrasals.choices(w, phrasalWords, toEN, normalize, shuffle);
+      } else {
+        const others = shuffle(words.filter(x => x.pos === w.pos && x.id !== w.id && x.tier === w.tier && (toEN ? normalize(x.en) !== normalize(w.en) : normalize(x.pt[0]) !== normalize(w.pt[0]))));
+        const options = [w], usedLabels = new Set([normalize(toEN?w.en:w.pt[0])]);
+        for (const other of [...others, ...shuffle(words.filter(x=>x.pos===w.pos && x.tier!==w.tier && x.id !== w.id))]) {
+          if (options.length >= 4) break;
+          const label = normalize(toEN?other.en:other.pt[0]);
+          if (usedLabels.has(label)) continue;
+          // Evite alternativas que compartilhem um significado cadastrado.
+          if (toEN && normalizedPT.get(other.id).has(normalize(q.ptCue))) continue;
+          if (!toEN && normalizedPT.get(w.id).has(normalize(other.pt[0]))) continue;
+          usedLabels.add(label); options.push(other);
+        }
+        q.options = shuffle(options);
       }
-      q.options = shuffle(options);
       $('#questionBody').innerHTML = `<div class="answer-options">${q.options.map((x,idx)=>`<button type="button" class="option-btn" data-choice="${escapeHTML(x.id)}"><span class="option-letter">${'ABCD'[idx]}</span>${escapeHTML(toEN?x.en:x.pt[0])}</button>`).join('')}</div>`;
     } else if (q.type === 'classify') {
       $('#questionPrompt').textContent = `“${w.en}” é um adjetivo ou um advérbio?`;
@@ -673,7 +735,7 @@
     if(q.image&&trackingQuiz())session.trail[session.trail.length-1].ptCue=q.image.sense;
     q.imageReady=false;
     $('#questionType').textContent=q.type==='image-write'?'IMAGEM · DIGITAR':'IMAGEM · ESCOLHER';
-    $('#questionPrompt').textContent='Qual substantivo em inglês esta imagem representa?';
+    $('#questionPrompt').textContent=q.word.pos==='phrasal'?'Qual phrasal verb em inglês descreve a cena?':'Qual substantivo em inglês esta imagem representa?';
     $('#questionHelp').textContent=q.type==='image-write'?'Digite em inglês e pressione Enter para verificar.':'Selecione uma alternativa e verifique sua resposta.';
     $('#checkAnswer').disabled=true;
     let answers='<input id="answerInput" class="write-input" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Sua resposta em inglês" aria-label="Resposta em inglês">';
@@ -765,9 +827,12 @@
       correct=forms.includes(typed);
       expected=q.word.en;
       alternatives=(q.image.acceptedAnswers||[]).filter(en=>normalize(en)!==(correct?typed:normalize(q.word.en)));
-      if(correct)creditedWord=words.find(w=>w.pos==='noun'&&normalize(w.en)===typed)||q.word;
+      if(correct && q.word.pos==='noun') creditedWord=words.find(w=>w.pos==='noun'&&normalize(w.en)===typed)||q.word;
       detail=`Sentido da imagem: ${q.image.translation}. Palavra apresentada: ${q.word.en}.${correct&&creditedWord.id!==q.word.id?` Acerto registrado para ${creditedWord.en}.`:''}`;
       session.selectedResponse=q.type==='image-choice'?(wordMap.get(answer)?.en||''):answer;
+    } else if (q.type === 'write-en' && q.word.pos==='phrasal') {
+      expected=q.word.en;
+      correct=q.word.acceptedEnglish.some(form=>normalize(form)===normalize(answer));
     } else if (q.type === 'write-en') {
       // Aceita toda equivalência cadastrada para a pista PT exibida e a
       // classe da questão, inclusive palavras inativas ou fora do assunto.
@@ -833,10 +898,11 @@
       }
       const help = document.createElement('div');
       help.className = 'feedback-alternatives-note';
-      help.textContent = 'Equivalências aceitas pelo banco. O uso de cada termo pode variar conforme o contexto. O acerto é registrado para a palavra digitada.';
+      help.textContent = q.word.pos==='phrasal' ? 'Equivalências aceitas neste sentido. A tentativa fica no cartão apresentado.' : 'Equivalências aceitas pelo banco. O uso de cada termo pode variar conforme o contexto. O acerto é registrado para a palavra digitada.';
       block.append(title,terms,help);
       feedback.append(block);
     }
+    if (q.word?.pos==='phrasal') feedback.insertAdjacentHTML('beforeend', phrasalStudy(q.word));
     feedback.classList.remove('hidden');
     if(imageMode(q.type)) {
       feedback.insertAdjacentHTML('beforeend',`<p>Resposta principal: <b>${escapeHTML(q.word.en)}</b> · ${escapeHTML(q.image.translation)}</p><button type="button" class="btn btn-outline btn-compact" data-speak="${escapeHTML(q.word.id)}">Ouvir pronúncia</button>${visual.creditHTML(q.word.id,q.image)}`);
@@ -875,9 +941,9 @@
       ['Sessão completa sem repetir',report.exhaustive===false?'Não':'Sim'],
       ['Homógrafos consolidados entre classes',report.duplicatesConsolidated],
       ['Pendências técnicas',(report.technicalFailures||[]).length],
-      [], ['Número','Tipo de participação','Palavra-alvo em inglês','Tradução perguntada','Classe','Tipo de questão','Resultado','Resposta enviada','Palavra que recebeu o acerto']
+      [], ['Número','Tipo de participação','Palavra-alvo em inglês','Tradução perguntada','Classe','Tipo de questão','Resultado','Resposta enviada','Palavra que recebeu o acerto', 'ID do sentido']
     ];
-    for (const item of report.records) rows.push([item.number,item.kind==='synonym-extra'?'Revisão extra':'Palavra obrigatória',item.en,item.ptCue||'',POS_LABEL[item.pos]||item.pos,item.type,item.technicalFailure?'Pendência técnica':item.correct===true?'Acerto':item.correct===false?'Erro':'Não respondida',item.response||'',item.creditedEn||'']);
+    for (const item of report.records) rows.push([item.number,item.kind==='synonym-extra'?'Revisão extra':'Palavra obrigatória',item.en,item.ptCue||'',POS_LABEL[item.pos]||item.pos,item.type,item.technicalFailure?'Pendência técnica':item.correct===true?'Acerto':item.correct===false?'Erro':'Não respondida',item.response||'',item.creditedEn||'',item.id||'']);
     const csv = '\uFEFF'+rows.map(row=>row.map(csvCell).join(';')).join('\r\n');
     const link = document.createElement('a');
     const url = URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
@@ -900,7 +966,7 @@
         finishedAt:new Date().toISOString(),mode:session.mode,pos:session.pos,scope:session.scope,
         total:n,unique,repeated,baseCount:comprehensive?session.baseCount:session.number,extraCount,duplicatesConsolidated,exhaustive:comprehensive,
         technicalFailures:session.technical, planned:comprehensive?session.baseCount:(session.limit||session.number),
-        records:session.trail.map(({number,en,ptCue,pos,type,kind,correct,response,creditedEn,presented,technicalFailure})=>({number,en,ptCue,pos,type,kind,correct,response,creditedEn,presented,technicalFailure}))
+        records:session.trail.map(({number,en,ptCue,pos,type,kind,correct,response,creditedEn,presented,technicalFailure,id})=>({number,en,ptCue,pos,type,kind,correct,response,creditedEn,presented,technicalFailure,...(id?{id}:{})}))
       };
       save();
     }
@@ -955,6 +1021,8 @@
     }
     $('#flashCard').classList.remove('flipped');
     $('#flashFront').textContent = currentFlash.en;
+    const context = $('#flashContext');
+    if (context) context.textContent = currentFlash.examples?.[0].en || '';
     $('#flashBack').textContent = currentFlash.pt.slice(0,4).join(' · ');
     $('#flashBackEn').textContent = currentFlash.en;
     $('#flashFrontTag').textContent = `${POS_LABEL[currentFlash.pos].toUpperCase()} · ${TIER_LABEL[currentFlash.tier].toUpperCase()}`;
@@ -1006,18 +1074,21 @@
 
   // --- JSON backup / restore ---------------------------------------------
   function exportBackup() {
-    const data = { app: 'bau-de-vocabulario', version: 3, appVersion:'2.5', exportedAt: new Date().toISOString(), state };
-    const blob = new Blob([JSON.stringify(data,null,2)], {type:'application/json'});
+    const data = { app: 'bau-de-vocabulario', version: 4, appVersion:phrasalWords.length?'2.7':'2.6', exportedAt: new Date().toISOString(), state };
+    const blob = new Blob([JSON.stringify(data)], {type:'application/json'});
     const url = URL.createObjectURL(blob);
-    const link = document.createElement('a'); link.href=url; link.download=`bau-vocabulario-v25-backup-${simpleDate()}.json`;
+    const link = document.createElement('a'); link.href=url; link.download=`bau-vocabulario-v${phrasalWords.length?'27':'26'}-backup-${simpleDate()}.json`;
     document.body.appendChild(link); link.click(); link.remove(); setTimeout(()=>URL.revokeObjectURL(url),1000);
     toast('Backup exportado em formato JSON.');
   }
   function parseBackup(obj) {
-    if (!obj || obj.app !== 'bau-de-vocabulario' || ![1,2,3].includes(obj.version) || !obj.state || typeof obj.state !== 'object') throw new Error('Arquivo não é um backup compatível com o Baú V1, V2 ou V2.5.');
+    if (!obj || obj.app !== 'bau-de-vocabulario' || ![1,2,3,4].includes(obj.version) || !obj.state || typeof obj.state !== 'object') throw new Error('Arquivo não é um backup compatível com o Baú de Vocabulário.');
     const data = obj.state;
     if (!data.overrides || typeof data.overrides !== 'object' || Array.isArray(data.overrides)) throw new Error('O backup não contém as configurações de palavras esperadas.');
     const next = defaultState();
+    if (obj.version === 4 && (!data.sentences || typeof data.sentences !== 'object' ||
+        Array.isArray(data.sentences) || !Array.isArray(data.sentences.attempts))) throw new Error('O backup V2.6 não contém um histórico de frases válido.');
+    next.sentences = obj.version === 4 ? sentenceModel.restore(data.sentences) : state.sentences;
     for (const [id, value] of Object.entries(data.overrides)) if (wordMap.has(id) && typeof value === 'boolean') next.overrides[id] = value;
     if (data.stats && typeof data.stats === 'object') for (const [id,s] of Object.entries(data.stats)) {
       if (!wordMap.has(id) || !s || typeof s !== 'object') continue;
@@ -1050,7 +1121,7 @@
     if (data.lastQuizAudit && Array.isArray(data.lastQuizAudit.records)) {
       const r = data.lastQuizAudit;
       const records = r.records.slice(0,Math.min(30000,words.length*4)).filter(x=>x && Number.isInteger(x.number) && x.number>0 && typeof x.en==='string' && x.en.length<130 && typeof x.pos==='string' && typeof x.type==='string' && (x.correct===true||x.correct===false||x.correct===null))
-        .map(x=>({number:x.number,en:x.en,pos:x.pos,type:x.type,correct:x.correct,presented:x.presented!==false,technicalFailure:x.technicalFailure===true,kind:x.kind==='synonym-extra'?'synonym-extra':'base',ptCue:typeof x.ptCue==='string'?x.ptCue.slice(0,150):'',response:typeof x.response==='string'?x.response.slice(0,500):undefined,creditedEn:typeof x.creditedEn==='string'?x.creditedEn.slice(0,130):undefined}));
+        .map(x=>({number:x.number,en:x.en,...(wordMap.get(x.id)?.pos==='phrasal'?{id:x.id}:{}),pos:x.pos,type:x.type,correct:x.correct,presented:x.presented!==false,technicalFailure:x.technicalFailure===true,kind:x.kind==='synonym-extra'?'synonym-extra':'base',ptCue:typeof x.ptCue==='string'?x.ptCue.slice(0,150):'',response:typeof x.response==='string'?x.response.slice(0,500):undefined,creditedEn:typeof x.creditedEn==='string'?x.creditedEn.slice(0,130):undefined}));
       next.lastQuizAudit={finishedAt:String(r.finishedAt||''),mode:String(r.mode||''),pos:String(r.pos||''),scope:r.scope==='all'?'all':'active',total:records.length,unique:Number(r.unique)||0,repeated:Number(r.repeated)||0,baseCount:Number(r.baseCount)||Number(r.unique)||0,extraCount:Number(r.extraCount)||0,duplicatesConsolidated:Number(r.duplicatesConsolidated)||0,records};
     }
     if(next.lastQuizAudit){next.lastQuizAudit.technicalFailures=next.lastQuizAudit.records.filter(r=>r.technicalFailure).map(r=>({en:r.en,reason:'image-load-failed'}));next.lastQuizAudit.planned=Number(data.lastQuizAudit.planned)||next.lastQuizAudit.baseCount;next.lastQuizAudit.exhaustive=data.lastQuizAudit.exhaustive!==false;}
@@ -1167,7 +1238,8 @@
     for(const key of ['quiz','flash'])$('#'+key+'Tier').addEventListener('change',e=>{state.filters[key+'Tier']=e.target.value;save();if(key==='quiz')renderQuizAvailability();else startFlash();});
     $('#wordSort').addEventListener('change',()=>{listLimit=70;renderLibrary();});
     $('#wordMastery').addEventListener('change',()=>{listLimit=70;renderLibrary();});
-    ['rankPos','rankTier','rankSort','rankVisual'].forEach(id=>$('#'+id).addEventListener('change',()=>{rankLimit=65;renderRanking();}));
+    for (const topic of phrasals?.topics || []) $('#rankTopic').add(new Option(topic.label,topic.id));
+    ['rankPos','rankTopic','rankTier','rankSort','rankVisual'].forEach(id=>$('#'+id).addEventListener('change',()=>{rankLimit=65;renderRanking();}));
     $('#rankSearch').addEventListener('input',()=>{rankLimit=65;renderRanking();});
     $('#moreRanks').addEventListener('click',()=>{rankLimit+=65;renderRanking();});
     $('#disableMastered').addEventListener('click',()=>{
@@ -1206,13 +1278,20 @@
       if(file.size>12_000_000) {toast('O backup ultrapassa o tamanho máximo de 12 MB.',true);return;}
       try {
         const parsed = parseBackup(JSON.parse(await file.text()));
-        confirmAction('Importar backup','Isso substituirá as ativações e todo o progresso registrado neste navegador. Deseja continuar?',()=>{
-          state=parsed;save();applyTheme();applyFiltersToUI();renderGlobal();renderHome();renderLibrary();renderSettings();renderStats();renderRanking();leaveQuiz();toast('Backup importado com sucesso.');
+        confirmAction('Importar backup','Isso substituirá o progresso de vocabulário pelo do arquivo. Backups da V2.6 também substituem o progresso de frases. Deseja continuar?',()=>{
+          if (!replaceState(parsed)) return;
+          sentenceView.resetSession();applyTheme();applyFiltersToUI();renderGlobal();renderHome();renderLibrary();renderSettings();renderStats();renderRanking();leaveQuiz();toast('Backup importado com sucesso.');
         });
       } catch (err) { toast(err.message||'Backup inválido ou corrompido.', true); }
     });
-    $('#resetProgressBtn').addEventListener('click',()=>confirmAction('Zerar desempenho','Apagar respostas, estatísticas e revisões de flashcards? Sua seleção de palavras ativas será mantida.',()=>{state.stats={};state.cards={};state.daily={};state.history=[];save();renderHome();renderStats();renderLibrary();renderRanking();toast('Histórico de desempenho zerado.');}));
-    $('#resetAllBtn').addEventListener('click',()=>confirmAction('Restaurar padrão','Todas as palavras comuns voltarão a ficar ativas; as demais serão desativadas, e o histórico de estudo será apagado. Continuar?',()=>{state=defaultState();save();applyTheme();applyFiltersToUI();renderGlobal();renderHome();renderSettings();renderLibrary();renderStats();renderRanking();leaveQuiz();toast('Configurações restauradas.');}));
+    $('#resetProgressBtn').addEventListener('click',()=>confirmAction('Zerar desempenho','Apagar respostas e estatísticas de vocabulário e frases, além das revisões de flashcards? As ativações serão mantidas.',()=>{
+      if (!replaceState({...state,stats:{},cards:{},daily:{},history:[],sentences:{...state.sentences,attempts:[]}})) return;
+      sentenceView.resetSession();renderHome();renderStats();renderLibrary();renderRanking();toast('Histórico de desempenho zerado.');
+    }));
+    $('#resetAllBtn').addEventListener('click',()=>confirmAction('Restaurar padrão','As palavras comuns voltarão a ficar ativas, todas as frases serão desativadas e o histórico de estudo será apagado. Continuar?',()=>{
+      if (!replaceState(defaultState())) return;
+      sentenceView.resetSession();applyTheme();applyFiltersToUI();renderGlobal();renderHome();renderSettings();renderLibrary();renderStats();renderRanking();leaveQuiz();toast('Configurações restauradas.');
+    }));
     $('#modalCancel').addEventListener('click',()=>{$('#confirmModal').classList.add('hidden');modalOnConfirm=null;});
     $('#modalConfirm').addEventListener('click',()=>{const cb=modalOnConfirm;modalOnConfirm=null;$('#confirmModal').classList.add('hidden');cb?.();});
     $('#confirmModal').addEventListener('click',e=>{if(e.target.id==='confirmModal') {$('#confirmModal').classList.add('hidden');modalOnConfirm=null;}});
@@ -1239,6 +1318,6 @@
   }
 
   // For debugging offline: visible only in DevTools, no third-party data transfer.
-  window.BauVocabulario = Object.freeze({ getTotal:()=>words.length,getWords:()=>words.map(w=>({...w,pt:[...w.pt],topics:[...w.topics]})),getActiveCount:()=>activeWords().length,getOrderPuzzles:()=>validPuzzles.length,getState:()=>structuredClone(state),getTopics:()=>TOPICS.map(t=>({...t})),getMastery:id=>masteryOf(id),previewQuizPlan:()=>{const mode=$('#quizMode').value,pos=$('#quizPos').value;return buildExhaustiveQueue(mode,pos,availableTypes(pos,mode)).map(q=>({en:q.word?.en||q.puzzle?.noun,kind:q.kind,type:q.type,extraKey:q.extraKey||null}));} });
+  window.BauVocabulario = Object.freeze({ getTotal:()=>words.length,getWords:()=>words.map(w=>({...w,pt:[...w.pt],topics:[...w.topics],...(w.pos==='phrasal'?{examples:w.examples.map(e=>({...e})),acceptedEnglish:[...w.acceptedEnglish]}:{})})),getActiveCount:()=>activeWords().length,getOrderPuzzles:()=>validPuzzles.length,getState:()=>structuredClone(state),getTopics:()=>TOPICS.map(t=>({...t})),getMastery:id=>masteryOf(id),previewQuizPlan:()=>{const mode=$('#quizMode').value,pos=$('#quizPos').value;return buildExhaustiveQueue(mode,pos,availableTypes(pos,mode)).map(q=>({en:q.word?.en||q.puzzle?.noun,...(q.word?.pos==='phrasal'?{id:q.word.id}:{}),kind:q.kind,type:q.type,extraKey:q.extraKey||null}));} });
   applyTheme();applyFiltersToUI();bindEvents();renderGlobal();renderHome();renderQuizAvailability();
 })();
