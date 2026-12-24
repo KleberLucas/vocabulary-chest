@@ -9,7 +9,7 @@ repositório. Nenhum componente específico é declarado como verificado por
 este documento.
 
 As licenças originais de terceiros prevalecem sobre os avisos gerais do
-projeto quanto aos respectivos materiais. A licença MIT do código e a
+projeto quanto aos respectivos materiais. A licença GNU GPL versão 3 do código e a
 CC BY-NC-SA 4.0 do conteúdo próprio não relicenciam automaticamente
 materiais de terceiros.
 
@@ -58,7 +58,9 @@ conteúdo gerado por IA.
 - Confirmar o direito de redistribuição no GitHub e, se aplicável, no
   GitHub Pages e nos artefatos de download.
 - Registrar cada licença e fornecer os créditos e avisos exigidos.
-- Verificar compatibilidade das licenças com a forma de distribuição.
+- Verificar compatibilidade com a GPL versão 3 das dependências que formam
+  uma obra combinada com o software, bem como a separação de conteúdo
+  educacional independente licenciado sob CC BY-NC-SA 4.0.
 - Excluir da publicação ou substituir os recursos com direitos incertos.
 - Atualizar este arquivo e o inventário quando novos materiais forem
   incorporados.

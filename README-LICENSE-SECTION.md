@@ -1,26 +1,30 @@
 ## Licenciamento / Licensing
 
-O Vocabulary Chest adota licenças distintas para o software e o conteúdo
-educacional.
+O Vocabulary Chest adota licenças distintas para o software e os conteúdos
+educacionais que constituam obras separadas e independentes.
 
 | Material | Licença |
 |---|---|
-| Código-fonte original e documentação técnica própria abrangida pelo software | [MIT](LICENSE) |
-| Conteúdo educacional próprio expressamente identificado e autorizado | [CC BY-NC-SA 4.0](LICENSE-CONTENT.md) |
+| Código-fonte original e documentação técnica própria abrangida pelo software | [GNU GPL 3.0 somente](LICENSE) ([escopo e aviso autoral](LICENSE-SOFTWARE.md)) |
+| Conteúdo educacional próprio, independente, expressamente identificado e autorizado | [CC BY-NC-SA 4.0](LICENSE-CONTENT.md) |
 | Bibliotecas, imagens e outros materiais de terceiros | Respectivas licenças e permissões, conforme [avisos de terceiros](THIRD-PARTY-NOTICES.md) |
 
-A MIT não abrange o acervo educacional como tal, inclusive quando dados
-educacionais estão incorporados em arquivos de código. Os materiais
-educacionais abrangidos e as exceções são identificados em
+O identificador SPDX da licença do software é `GPL-3.0-only`.
+O conteúdo educacional abrangido e as exceções são identificados em
 [CONTENT-LICENSES.csv](CONTENT-LICENSES.csv).
 
-O conteúdo sob CC BY-NC-SA 4.0 pode ser compartilhado e adaptado para
-finalidades não comerciais, nos termos da licença oficial. A licença MIT
-permite também usos comerciais do software, observadas suas condições.
+A GPL permite uso comercial do software, observadas suas condições,
+incluindo as exigências de disponibilização do código-fonte
+correspondente ao distribuir versões abrangidas. O conteúdo
+independente sob CC BY-NC-SA 4.0 pode ser compartilhado e adaptado para
+finalidades não comerciais, nos termos da licença oficial.
+
+Nenhuma condição não comercial se aplica ao software licenciado pela GPL.
+A distribuição conjunta depende de a separação e a compatibilidade dos
+componentes terem sido verificadas.
 
 Copyright © 2026 Kleber Lucas.
 
-Third-party components remain subject to their own terms. The MIT license
-covers the original software, not the educational collection as such.
-Original educational materials expressly identified and lawfully licensable
-under CC BY-NC-SA 4.0 are covered by that license.
+The original software is licensed under GPL-3.0-only. Independently
+licensable educational materials expressly identified under CC BY-NC-SA
+4.0 and third-party materials retain their own applicable terms.

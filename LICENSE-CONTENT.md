@@ -31,8 +31,12 @@ quando o titular puder conceder os direitos correspondentes:
   possibilidade de licenciamento tenham sido verificadas.
 
 O registro `CONTENT-LICENSES.csv` identifica os materiais incluídos na
-licença e suas exceções. O conteúdo educacional não se torna sujeito à MIT
-simplesmente por estar armazenado em um arquivo JavaScript ou junto ao código.
+licença e suas exceções. Esta declaração destina-se exclusivamente a conteúdo educacional que constitua
+uma obra separada e independente do software. A separação por pasta ou um
+rótulo de licença não basta para demonstrar essa independência. Se o conteúdo
+for incorporado ao programa de modo a constituir uma obra combinada, verifique
+a compatibilidade antes de distribuí-lo; a restrição não comercial não pode
+ser imposta ao software abrangido pela GPL.
 
 ## Permissões
 
@@ -53,7 +57,7 @@ esta licença, obtenha autorização separada do titular quando necessária.
 
 ## Exclusões e materiais de terceiros
 
-Esta licença não se aplica ao código-fonte original sujeito à licença MIT,
+Esta licença não se aplica ao código-fonte original sujeito à GNU GPL versão 3,
 nem substitui os termos aplicáveis a bibliotecas, dicionários, imagens, fontes,
 áudios ou outros materiais de terceiros. Consulte `THIRD-PARTY-NOTICES.md`
 e o inventário de licenças.
