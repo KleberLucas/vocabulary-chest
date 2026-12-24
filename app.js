@@ -488,8 +488,9 @@
   }
   // --- Quizzes ------------------------------------------------------------
   function eligiblePuzzles(){const targets=new Set(filteredActiveWords('adjective','quiz').map(w=>w.id));return validPuzzles.filter(p=>{const ws=p.adjectives.map(en=>wordMap.get(`adjective:${en.toLowerCase()}`));return ws.every(w=>quizScope()==='all'||active(w))&&ws.some(w=>targets.has(w.id));});}
+  const quizVisualOptions = (word,image) => visual.options(word,image,word.pos==='phrasal'?phrasalWords:words,shuffle);
   function quizCandidates(type,pos){
-    if(imageMode(type)){const topics=effectiveTopics('quiz'),logic=topicLogic('quiz');return filteredActiveWords(pos==='phrasal'?'phrasal':'noun','quiz').filter(w=>visual.imagesFor(w,topics,logic).some(image=>type!=='image-choice'||visual.options(w,image,words,shuffle).length>1));}
+    if(imageMode(type)){const topics=effectiveTopics('quiz'),logic=topicLogic('quiz');return filteredActiveWords(pos==='phrasal'?'phrasal':'noun','quiz').filter(w=>visual.imagesFor(w,topics,logic).some(image=>type!=='image-choice'||quizVisualOptions(w,image).length>1));}
     if(type==='order')return pos==='adverb'||pos==='noun'||pos==='phrasal'||($('#quizMode').value==='mixed'&&(effectiveTopics('quiz').length||sessionTier('quiz')!=='all'))?[]:eligiblePuzzles();
     if(type==='classify')return pos!=='all'?[]:filteredActiveWords('all','quiz').filter(w=>(w.pos==='adjective'||w.pos==='adverb')&&ambiguity.get(normalize(w.en)).size===1&&!ambiguousForClassify.has(normalize(w.en)));
     return filteredActiveWords(pos,'quiz');
@@ -727,7 +728,7 @@
     }
   }
   function selectQuestionImage(q) {
-    const eligible=visual.imagesFor(q.word,effectiveTopics('quiz'),topicLogic('quiz')).filter(image=>q.type!=='image-choice'||visual.options(q.word,image,words,shuffle).length>1);
+    const eligible=visual.imagesFor(q.word,effectiveTopics('quiz'),topicLogic('quiz')).filter(image=>q.type!=='image-choice'||quizVisualOptions(q.word,image).length>1);
     return pick(eligible)||null;
   }
   function renderVisualQuestion(q) {
@@ -740,7 +741,7 @@
     $('#checkAnswer').disabled=true;
     let answers='<input id="answerInput" class="write-input" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Sua resposta em inglês" aria-label="Resposta em inglês">';
     if(q.type==='image-choice') {
-      q.options=q.image?visual.options(q.word,q.image,words,shuffle):[];
+      q.options=q.image?quizVisualOptions(q.word,q.image):[];
       answers=`<div class="answer-options">${q.options.map((w,i)=>`<button type="button" class="option-btn" data-choice="${escapeHTML(w.id)}"><span class="option-letter">${'ABCD'[i]}</span>${escapeHTML(w.en)}</button>`).join('')}</div>`;
       if(q.options.length<4)$('#questionHelp').textContent+=` ${q.options.length} alternativas seguras disponíveis.`;
     }

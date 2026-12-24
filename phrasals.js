@@ -31,7 +31,38 @@
     'clean-up-tidy':['tidy up'],
     'take-apart-disassemble':['break down'],
     'pick-up-lift':['lift up'],
-    'pick-up-collect':['come get','go get']
+    'pick-up-collect':['come get','go get'],
+    'fix-up-food':['whip up'],
+    'go-out-leave':['head out'],
+    'head-out-leave':['go out'],
+    'butt-in-interrupt':['cut in'],
+    'bring-out-publish':['put out'],
+    'go-over-review':['go through','look over'],
+    'write-down-note':['jot down'],
+    'move-up-earlier':['bump up'],
+    'hold-on-wait':['hang on'],
+    'come-around-recover':['come to'],
+    'get-in-enter-car':['get into'],
+    'get-out-exit-car':['get out of'],
+    'add-up-total':['total up'],
+    'put-down-lower':['set down'],
+    'bend-down-lower':['bend over'],
+    'hold-on-to-grip':['hold onto'],
+    'tear-up-rip':['rip up'],
+    'squeeze-out-extract':['wring out']
+  };
+  const transit = {
+    transitivity:'Intransitivo ou com complemento preposicionado',
+    separability:'Inseparável com complemento',
+    pronouns:'O nome do veículo pode ficar subentendido. Quando expresso como pronome, o pronome vem depois de on ou off.'
+  };
+  const usage = {
+    'get-on-board-transit':transit,
+    'get-off-exit-transit':transit,
+    'turn-into-transform':{
+      transitivity:'Complemento preposicionado, com ou sem objeto direto',
+      pronouns:'O pronome do resultado vem depois de into. Na construção causativa, o pronome da coisa transformada fica antes de into.'
+    }
   };
   const topics = [], words = [];
   let primary;
@@ -44,15 +75,11 @@
     }
     const [slug,en,code,translations,meaning,en1,pt1,en2,pt2,tags=''] = line.split('|');
     const [construction,transitivity,separability,pronouns] = patterns[code[2]];
-    const detail = slug==='turn-into-transform'
-      ? 'O pronome do resultado vem depois de into. Na construção causativa, o pronome da coisa transformada fica antes de into.'
-      : pronouns;
     words.push({
       id:'phrasal:'+slug, en, pt:translations.split(';'), pos:'phrasal',
       tier:tiers[code[0]], level:levels[code[1]],
       primaryTopic:primary, topics:[primary,...tags.split(',').filter(Boolean).map(tag=>'phrasal-'+tag)],
-      meaning, construction, transitivity:slug==='turn-into-transform'?'Complemento preposicionado, com ou sem objeto direto':transitivity,
-      separability, pronouns:detail,
+      meaning, construction, transitivity, separability, pronouns, ...usage[slug],
       examples:[{en:en1,pt:pt1},{en:en2,pt:pt2}],
       acceptedEnglish:[en,...(alternatives[slug] || [])]
     });
